@@ -97,7 +97,7 @@ This implementation plan breaks down the SevaSetu healthcare AI system into disc
     - **Validates: Requirements 2.4, 9.3**
 
 - [ ] 6. Implement Sanskriti Liaison MCP Server
-  - [ ] 6.1 Create multilingual translation service
+  - [-] 6.1 Create multilingual translation service
     - Set up Amazon Bedrock with Claude for contextual translation
     - Implement translation for Hindi, Tamil, and Marathi
     - Add rural analogy generation with cultural context

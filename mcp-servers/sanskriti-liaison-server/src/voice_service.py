@@ -1,0 +1,158 @@
+"""Amazon Polly voice synthesis service."""
+
+import logging
+from typing import Optional
+import boto3
+from botocore.exceptions import ClientError
+
+from .models import VoiceProfile, AudioContent
+
+logger = logging.getLogger(__name__)
+
+
+class VoiceService:
+    """Handles voice synthesis using Amazon Polly."""
+    
+    # Voice mappings for Indian languages
+    VOICE_MAPPINGS = {
+        "hindi": "Kajal",  # Indian English/Hindi voice
+        "tamil": "Kajal",  # Using Kajal for Tamil (limited Tamil support)
+        "marathi": "Kajal",  # Using Kajal for Marathi
+        "english": "Kajal"  # Indian English
+    }
+    
+    def __init__(self, region: str = "us-east-1"):
+        """Initialize voice service.
+        
+        Args:
+            region: AWS region for Polly
+        """
+        self.polly_client = boto3.client("polly", region_name=region)
+        
+    def get_default_voice(self, language: str) -> str:
+        """Get default voice ID for a language.
+        
+        Args:
+            language: Target language
+            
+        Returns:
+            Default voice ID
+        """
+        return self.VOICE_MAPPINGS.get(language.lower(), "Kajal")
+    
+    def synthesize_speech(
+        self,
+        text: str,
+        language: str,
+        voice_profile: Optional[VoiceProfile] = None
+    ) -> AudioContent:
+        """Synthesize voice from text.
+        
+        Args:
+            text: Text to synthesize
+            language: Target language
+            voice_profile: Optional voice profile for customization
+            
+        Returns:
+            AudioContent with synthesis metadata
+        """
+        try:
+            # Get voice ID for language
+            voice_id = self._get_voice_id(language, voice_profile)
+            
+            # Prepare synthesis parameters
+            synthesis_params = {
+                "Text": text,
+                "OutputFormat": "mp3",
+                "VoiceId": voice_id,
+                "Engine": "neural"  # Use neural engine for better quality
+            }
+            
+            # Apply voice profile settings if provided
+            if voice_profile:
+                # Polly uses SSML for rate and pitch control
+                ssml_text = self._apply_voice_profile(text, voice_profile)
+                synthesis_params["Text"] = ssml_text
+                synthesis_params["TextType"] = "ssml"
+            
+            # Synthesize speech
+            response = self.polly_client.synthesize_speech(**synthesis_params)
+            
+            # Calculate approximate duration (rough estimate)
+            # Average speaking rate is ~150 words per minute
+            word_count = len(text.split())
+            duration = (word_count / 150) * 60
+            
+            # In production, you would upload to S3 and return URL
+            # For now, return metadata
+            return AudioContent(
+                audio_url=None,  # Would be S3 URL in production
+                duration_seconds=duration,
+                format="mp3",
+                language=language,
+                text=text
+            )
+            
+        except ClientError as e:
+            logger.error(f"Polly synthesis error: {e}")
+            raise
+        except Exception as e:
+            logger.error(f"Voice synthesis error: {e}")
+            raise
+    
+    def _get_voice_id(self, language: str, voice_profile: Optional[VoiceProfile]) -> str:
+        """Get appropriate voice ID for language.
+        
+        Args:
+            language: Target language
+            voice_profile: Optional voice profile
+            
+        Returns:
+            Voice ID for Polly
+        """
+        if voice_profile and voice_profile.voice_id:
+            return voice_profile.voice_id
+        
+        # Use default voice mapping
+        return self.VOICE_MAPPINGS.get(language.lower(), "Kajal")
+    
+    def _apply_voice_profile(self, text: str, voice_profile: VoiceProfile) -> str:
+        """Apply voice profile settings using SSML.
+        
+        Args:
+            text: Original text
+            voice_profile: Voice profile with settings
+            
+        Returns:
+            SSML formatted text
+        """
+        # Convert rate (1.0 = 100%)
+        rate_percent = int(voice_profile.speaking_rate * 100)
+        
+        # Convert pitch (1.0 = +0%)
+        pitch_change = int((voice_profile.speaking_rate - 1.0) * 50)
+        pitch_str = f"+{pitch_change}%" if pitch_change >= 0 else f"{pitch_change}%"
+        
+        # Convert volume (1.0 = medium)
+        volume_map = {
+            (0.0, 0.3): "x-soft",
+            (0.3, 0.5): "soft",
+            (0.5, 0.7): "medium",
+            (0.7, 0.9): "loud",
+            (0.9, 1.1): "x-loud"
+        }
+        
+        volume = "medium"
+        for (low, high), vol in volume_map.items():
+            if low <= voice_profile.volume < high:
+                volume = vol
+                break
+        
+        # Build SSML
+        ssml = f"""<speak>
+    <prosody rate="{rate_percent}%" pitch="{pitch_str}" volume="{volume}">
+        {text}
+    </prosody>
+</speak>"""
+        
+        return ssml
