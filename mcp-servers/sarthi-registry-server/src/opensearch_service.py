@@ -33,8 +33,8 @@ class OpenSearchService:
         self.region_name = region_name
         self.index_name = index_name
         
-        # Enable mock mode for development
-        self.mock_mode = os.getenv("MOCK_MODE", "true").lower() == "true"
+        # Enable mock mode for development (default: false for production)
+        self.mock_mode = os.getenv("MOCK_MODE", "false").lower() == "true"
         
         if not self.endpoint and not self.mock_mode:
             raise ValueError("OpenSearch endpoint must be provided via parameter or OPENSEARCH_ENDPOINT env var")

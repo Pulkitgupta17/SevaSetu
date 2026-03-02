@@ -2,6 +2,7 @@
 import 'source-map-support/register';
 import * as cdk from 'aws-cdk-lib';
 import { DocumentIngestionStack } from './stacks/document-ingestion-stack';
+import { OpenSearchStack } from './stacks/opensearch-stack';
 
 const app = new cdk.App();
 
@@ -21,6 +22,16 @@ new DocumentIngestionStack(app, `SevasetuDocumentIngestionStack-${environment}`,
     region: process.env.CDK_DEFAULT_REGION || 'ap-south-1' // Mumbai region for India
   },
   description: `SevaSetu Document Ingestion Service - ${environment} environment`
+});
+
+// Create OpenSearch Stack for PM-JAY Benefit Registry
+new OpenSearchStack(app, `SevasetuOpenSearchStack-${environment}`, {
+  environment: environment as 'dev' | 'staging' | 'prod',
+  env: {
+    account: process.env.CDK_DEFAULT_ACCOUNT,
+    region: process.env.CDK_DEFAULT_REGION || 'ap-south-1'
+  },
+  description: `SevaSetu OpenSearch Benefit Registry - ${environment} environment`
 });
 
 app.synth();
