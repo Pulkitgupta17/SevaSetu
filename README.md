@@ -2,35 +2,53 @@
 
 Production-grade healthcare AI system for transforming physical medical records into actionable insurance benefits and empathetic patient education for rural India.
 
-## 🚀 Quick Start - AWS Integration
+## 🎉 System Ready! Start Here
 
-**New to AWS integration?** Start here:
+**Your system is configured with real AWS services!**
 
-1. **Quick Setup (5 minutes)**: See [QUICK_AWS_SETUP.md](./QUICK_AWS_SETUP.md)
-2. **Automated Setup**: Run `setup-aws-integration.bat` (Windows) or `setup-aws-integration.sh` (Linux/Mac)
-3. **Full Guide**: Read [AWS_INTEGRATION_GUIDE.md](./AWS_INTEGRATION_GUIDE.md)
+👉 **[START HERE - Quick Start Guide](./START_HERE.md)** 👈
 
-### AWS Services Status
+### Current Status
 
-| Service | Status | Purpose |
-|---------|--------|---------|
-| Amazon Textract | ✅ Ready | OCR for medical documents |
-| Comprehend Medical | ✅ Ready | Clinical entity extraction |
-| Amazon Bedrock | ✅ Ready | Translation & AI |
-| Amazon Polly | ✅ Ready | Text-to-speech |
-| Amazon OpenSearch | ✅ Ready | PM-JAY benefit registry |
-| Amazon S3 | ✅ Ready | Document storage |
-| AWS Lambda | ✅ Ready | Document processing |
+| Service | Status | Mode |
+|---------|--------|------|
+| Amazon Textract | ✅ Ready | Real AWS |
+| Comprehend Medical | ✅ Ready | Real AWS |
+| Amazon Bedrock | ✅ Ready | Real AWS |
+| Amazon Polly | ✅ Ready | Real AWS |
+| Amazon OpenSearch | 🔄 Mock | 5 sample benefits |
 
-**All services are configured for real AWS integration. Mock mode is disabled by default.**
+**4 out of 5 services using real AWS!** OpenSearch uses mock data (optional to deploy).
+
+## Quick Start (4 Commands)
+
+```powershell
+# 1. Start backend API server
+.\start-backend.bat
+
+# 2. Start dashboard (new terminal)
+cd dashboard
+npm run dev
+
+# 3. Open browser
+# http://localhost:5173
+```
+
+**Important**: You need BOTH the backend server AND the dashboard running!
 
 ## 📚 Documentation
 
-- [Quick AWS Setup](./QUICK_AWS_SETUP.md) - 5-minute setup guide
+### Getting Started
+- **[START HERE](./START_HERE.md)** - Quick start guide (read this first!)
+- [AWS Integration Status](./AWS_INTEGRATION_STATUS.md) - What's working now
+- [Quick AWS Setup](./QUICK_AWS_SETUP.md) - 5-minute setup
+
+### Detailed Guides
 - [AWS Integration Guide](./AWS_INTEGRATION_GUIDE.md) - Comprehensive guide
-- [AWS Setup README](./AWS_SETUP_README.md) - Detailed setup instructions
-- [AWS Integration Summary](./AWS_INTEGRATION_SUMMARY.md) - What was changed
-- [AWS Integration Checklist](./AWS_INTEGRATION_CHECKLIST.md) - Track your progress
+- [AWS Setup README](./AWS_SETUP_README.md) - Detailed setup
+- [AWS Troubleshooting](./AWS_TROUBLESHOOTING.md) - Common issues
+- [AWS Integration Summary](./AWS_INTEGRATION_SUMMARY.md) - What changed
+- [AWS Integration Checklist](./AWS_INTEGRATION_CHECKLIST.md) - Track progress
 
 ## Architecture
 
