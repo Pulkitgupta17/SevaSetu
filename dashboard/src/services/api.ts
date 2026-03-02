@@ -21,10 +21,8 @@ class APIService {
   constructor() {
     this.client = axios.create({
       baseURL: API_BASE_URL,
-      timeout: 30000,
-      headers: {
-        'Content-Type': 'application/json'
-      }
+      timeout: 30000
+      // Don't set default Content-Type - let axios handle it based on data
     });
 
     // Add auth interceptor
@@ -33,6 +31,12 @@ class APIService {
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
       }
+      
+      // Set Content-Type to JSON only if not FormData
+      if (!(config.data instanceof FormData)) {
+        config.headers['Content-Type'] = 'application/json';
+      }
+      
       return config;
     });
 
