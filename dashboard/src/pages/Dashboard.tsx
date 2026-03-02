@@ -31,6 +31,9 @@ export function Dashboard() {
 
   // Filter cases
   const filteredCases = cases.filter((c) => {
+    // Safe null checks
+    if (!c.patient) return false;
+    
     const matchesSearch = c.patient.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       c.patient.abhaId.includes(searchQuery);
     

@@ -14,6 +14,8 @@ export function DocumentUpload() {
 
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    console.log('File selected:', file);
+    
     if (file) {
       // Validate file type
       const validTypes = ['image/jpeg', 'image/png', 'image/jpg', 'application/pdf'];
@@ -30,6 +32,7 @@ export function DocumentUpload() {
         return;
       }
 
+      console.log('File validated:', { name: file.name, size: file.size, type: file.type });
       setSelectedFile(file);
       setUploadStatus('idle');
       setErrorMessage('');
@@ -37,8 +40,8 @@ export function DocumentUpload() {
   };
 
   const handleUpload = async () => {
-    if (!selectedFile || !patientAbhaId) {
-      setErrorMessage('Please select a file and enter ABHA ID');
+    if (!selectedFile || !patientAbhaId || !documentType) {
+      setErrorMessage('Please select a file, enter ABHA ID, and choose a document type');
       setUploadStatus('error');
       return;
     }
@@ -47,17 +50,15 @@ export function DocumentUpload() {
     setUploadStatus('idle');
 
     try {
-      const result = await apiService.uploadDocument({
-        file: selectedFile,
-        patientAbhaId,
-        documentType
-      });
+      const result = await apiService.uploadDocument(patientAbhaId, selectedFile, documentType);
 
       setUploadStatus('success');
+      setSelectedFile(null);
+      setPatientAbhaId('');
       
-      // Navigate to patient detail after 2 seconds
+      // Navigate to dashboard after 2 seconds
       setTimeout(() => {
-        navigate(`/patients/${result.patientId}`);
+        navigate('/');
       }, 2000);
     } catch (error) {
       setUploadStatus('error');

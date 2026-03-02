@@ -9,7 +9,11 @@ interface PatientCaseCardProps {
 }
 
 export function PatientCaseCard({ patientCase, onClick }: PatientCaseCardProps) {
-  const { patient, documents, benefits, status, lastUpdated } = patientCase;
+  const { patient, documents, eligibleBenefits, status, lastUpdated } = patientCase;
+  
+  // Safe defaults for undefined properties
+  const benefitCount = eligibleBenefits?.length || 0;
+  const location = patient?.village || patient?.location || 'N/A';
 
   return (
     <div
@@ -25,14 +29,14 @@ export function PatientCaseCard({ patientCase, onClick }: PatientCaseCardProps) 
 
           {/* Patient Info */}
           <div>
-            <h3 className="text-lg font-semibold text-gray-900">{patient.name}</h3>
-            <p className="text-sm text-gray-600">ABHA ID: {patient.abhaId}</p>
+            <h3 className="text-lg font-semibold text-gray-900">{patient?.name || 'Unknown'}</h3>
+            <p className="text-sm text-gray-600">ABHA ID: {patient?.abhaId || 'N/A'}</p>
             <div className="flex items-center gap-4 mt-2 text-sm text-gray-500">
-              <span>{patient.age} years</span>
+              <span>{patient?.age || '—'} years</span>
               <span>•</span>
-              <span>{patient.gender}</span>
+              <span>{patient?.gender || '—'}</span>
               <span>•</span>
-              <span>{patient.location}</span>
+              <span>{location}</span>
             </div>
           </div>
         </div>
@@ -46,7 +50,7 @@ export function PatientCaseCard({ patientCase, onClick }: PatientCaseCardProps) 
         <div className="flex items-center gap-2">
           <FileText className="w-4 h-4 text-gray-400" />
           <div>
-            <p className="text-sm font-medium text-gray-900">{documents.length}</p>
+            <p className="text-sm font-medium text-gray-900">{documents?.length || 0}</p>
             <p className="text-xs text-gray-500">Documents</p>
           </div>
         </div>
@@ -54,7 +58,7 @@ export function PatientCaseCard({ patientCase, onClick }: PatientCaseCardProps) 
         <div className="flex items-center gap-2">
           <AlertCircle className="w-4 h-4 text-gray-400" />
           <div>
-            <p className="text-sm font-medium text-gray-900">{benefits.matched.length}</p>
+            <p className="text-sm font-medium text-gray-900">{benefitCount}</p>
             <p className="text-xs text-gray-500">Benefits</p>
           </div>
         </div>
@@ -63,7 +67,7 @@ export function PatientCaseCard({ patientCase, onClick }: PatientCaseCardProps) 
           <Calendar className="w-4 h-4 text-gray-400" />
           <div>
             <p className="text-sm font-medium text-gray-900">
-              {format(new Date(lastUpdated), 'MMM d')}
+              {format(new Date(lastUpdated || new Date()), 'MMM d')}
             </p>
             <p className="text-xs text-gray-500">Last Updated</p>
           </div>

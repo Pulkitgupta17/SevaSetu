@@ -83,16 +83,20 @@ class APIService {
     file: File,
     documentType: string
   ): Promise<UploadResult> {
+    console.log('Uploading document:', { patientId, documentType, fileName: file.name, fileSize: file.size });
+    
     const formData = new FormData();
     formData.append('file', file);
     formData.append('patientId', patientId);
     formData.append('documentType', documentType);
 
-    const response = await this.client.post('/documents/upload', formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data'
-      }
-    });
+    console.log('FormData entries:');
+    for (const [key, value] of formData.entries()) {
+      console.log(`  ${key}:`, value instanceof File ? `File(${value.name})` : value);
+    }
+
+    // Don't set Content-Type header - axios will set it automatically with the boundary
+    const response = await this.client.post('/documents/upload', formData);
 
     return response.data;
   }
