@@ -2,12 +2,15 @@
 
 import os
 import json
+import logging
 from typing import List, Dict, Any, Optional
 from opensearchpy import OpenSearch, RequestsHttpConnection
 from requests_aws4auth import AWS4Auth
 import boto3
 
 from .models import Benefit, MedicalCodes
+
+logger = logging.getLogger(__name__)
 
 
 class OpenSearchService:
@@ -30,8 +33,16 @@ class OpenSearchService:
         self.region_name = region_name
         self.index_name = index_name
         
-        if not self.endpoint:
+        # Enable mock mode for development
+        self.mock_mode = os.getenv("MOCK_MODE", "true").lower() == "true"
+        
+        if not self.endpoint and not self.mock_mode:
             raise ValueError("OpenSearch endpoint must be provided via parameter or OPENSEARCH_ENDPOINT env var")
+        
+        if self.mock_mode:
+            logger.info("🔧 Running in MOCK MODE - using sample data instead of OpenSearch")
+            self._init_mock_data()
+            return
         
         # Set up AWS authentication
         credentials = boto3.Session().get_credentials()
@@ -72,6 +83,10 @@ class OpenSearchService:
         Returns:
             Dictionary with 'direct_matches' and 'related_benefits' lists
         """
+        # Use mock data if in mock mode
+        if self.mock_mode:
+            return self._mock_search_benefits(codes, max_results)
+        
         direct_matches: List[Benefit] = []
         related_benefits: List[Benefit] = []
         
@@ -116,7 +131,7 @@ class OpenSearchService:
                     direct_matches.append(benefit)
                 
             except Exception as e:
-                print(f"Error searching OpenSearch: {e}")
+                logger.error(f"Error searching OpenSearch: {e}")
         
         # Search for related benefits using semantic search
         if codes.icd10_codes or codes.snomed_codes:
@@ -352,3 +367,281 @@ class OpenSearchService:
             id=benefit.package_code,
             body=doc
         )
+
+    
+    def _init_mock_data(self):
+        """Initialize mock PM-JAY benefit data for development."""
+        self.mock_benefits = [
+            Benefit(
+                package_code="PKG001",
+                package_name="Diabetes Management Package",
+                procedure_code="PROC001",
+                procedure_name="Diabetes Consultation and Management",
+                package_rate=5000.0,
+                pre_auth_required=False,
+                follow_up_days=30,
+                hospital_tier="secondary",
+                specialty="Endocrinology",
+                eligibility_criteria=["PM-JAY enrolled", "Age 18+"],
+                icd10_mapping=["E11.9", "E11.0", "E11.2"],
+                snomed_mapping=["44054006"],
+                restrictions={"age_limit": {"min": 18, "max": 80}}
+            ),
+            Benefit(
+                package_code="PKG002",
+                package_name="Hypertension Management",
+                procedure_code="PROC002",
+                procedure_name="Hypertension Treatment Package",
+                package_rate=3000.0,
+                pre_auth_required=False,
+                follow_up_days=30,
+                hospital_tier="primary",
+                specialty="Cardiology",
+                eligibility_criteria=["PM-JAY enrolled"],
+                icd10_mapping=["I10", "I11.9"],
+                snomed_mapping=["38341003"],
+                restrictions={}
+            ),
+            Benefit(
+                package_code="PKG003",
+                package_name="Cataract Surgery",
+                procedure_code="PROC003",
+                procedure_name="Cataract Surgery with IOL",
+                package_rate=15000.0,
+                pre_auth_required=True,
+                follow_up_days=90,
+                hospital_tier="secondary",
+                specialty="Ophthalmology",
+                eligibility_criteria=["PM-JAY enrolled", "Age 40+"],
+                icd10_mapping=["H25.9", "H26.9"],
+                snomed_mapping=["193570009"],
+                restrictions={"age_limit": {"min": 40}}
+            ),
+            Benefit(
+                package_code="PKG004",
+                package_name="Knee Replacement Surgery",
+                procedure_code="PROC004",
+                procedure_name="Total Knee Replacement",
+                package_rate=120000.0,
+                pre_auth_required=True,
+                follow_up_days=180,
+                hospital_tier="tertiary",
+                specialty="Orthopedics",
+                eligibility_criteria=["PM-JAY enrolled", "Age 50+", "Severe arthritis"],
+                icd10_mapping=["M17.9", "M17.0"],
+                snomed_mapping=["239872002"],
+                restrictions={"age_limit": {"min": 50}}
+            ),
+            Benefit(
+                package_code="PKG005",
+                package_name="Cardiac Bypass Surgery",
+                procedure_code="PROC005",
+                procedure_name="Coronary Artery Bypass Graft",
+                package_rate=200000.0,
+                pre_auth_required=True,
+                follow_up_days=365,
+                hospital_tier="tertiary",
+                specialty="Cardiothoracic Surgery",
+                eligibility_criteria=["PM-JAY enrolled", "Cardiac evaluation required"],
+                icd10_mapping=["I25.1", "I25.5"],
+                snomed_mapping=["232717009"],
+                restrictions={}
+            )
+        ]
+        logger.info(f"✅ Loaded {len(self.mock_benefits)} mock PM-JAY benefits")
+    
+    async def search_benefits_by_codes(
+        self,
+        codes: MedicalCodes,
+        max_results: int = 20
+    ) -> Dict[str, List[Benefit]]:
+        """Search for benefits matching medical codes."""
+        if self.mock_mode:
+            return self._mock_search_benefits(codes, max_results)
+        
+        # Original implementation continues...
+        direct_matches: List[Benefit] = []
+        related_benefits: List[Benefit] = []
+        
+        # Build search query for direct matches
+        must_clauses = []
+        
+        if codes.icd10_codes:
+            must_clauses.append({
+                "terms": {"icd10_mapping": codes.icd10_codes}
+            })
+        
+        if codes.snomed_codes:
+            must_clauses.append({
+                "terms": {"snomed_mapping": codes.snomed_codes}
+            })
+        
+        if codes.procedure_codes:
+            must_clauses.append({
+                "terms": {"procedure_code": codes.procedure_codes}
+            })
+        
+        # Search for direct matches
+        if must_clauses:
+            query = {
+                "bool": {
+                    "should": must_clauses,
+                    "minimum_should_match": 1
+                }
+            }
+            
+            try:
+                response = self.client.search(
+                    index=self.index_name,
+                    body={
+                        "query": query,
+                        "size": max_results
+                    }
+                )
+                
+                for hit in response['hits']['hits']:
+                    benefit = self._parse_benefit(hit['_source'])
+                    direct_matches.append(benefit)
+                
+            except Exception as e:
+                logger.error(f"Error searching OpenSearch: {e}")
+        
+        # Search for related benefits using semantic search
+        if codes.icd10_codes or codes.snomed_codes:
+            # Create search text from codes
+            search_text = " ".join(codes.icd10_codes + codes.snomed_codes)
+            related = await self._semantic_search(search_text, max_results=10)
+            
+            # Filter out direct matches
+            direct_package_codes = {b.package_code for b in direct_matches}
+            related_benefits = [
+                b for b in related 
+                if b.package_code not in direct_package_codes
+            ]
+        
+        return {
+            "direct_matches": direct_matches,
+            "related_benefits": related_benefits
+        }
+    
+    def _mock_search_benefits(
+        self,
+        codes: MedicalCodes,
+        max_results: int = 20
+    ) -> Dict[str, List[Benefit]]:
+        """Mock implementation of benefit search."""
+        direct_matches = []
+        related_benefits = []
+        
+        # Search for direct matches in mock data
+        for benefit in self.mock_benefits:
+            # Check ICD-10 codes
+            if codes.icd10_codes:
+                if any(code in benefit.icd10_mapping for code in codes.icd10_codes):
+                    direct_matches.append(benefit)
+                    continue
+            
+            # Check SNOMED codes
+            if codes.snomed_codes:
+                if any(code in benefit.snomed_mapping for code in codes.snomed_codes):
+                    direct_matches.append(benefit)
+                    continue
+            
+            # Check procedure codes
+            if codes.procedure_codes:
+                if benefit.procedure_code in codes.procedure_codes:
+                    direct_matches.append(benefit)
+                    continue
+        
+        # Add related benefits (benefits not in direct matches)
+        direct_codes = {b.package_code for b in direct_matches}
+        related_benefits = [
+            b for b in self.mock_benefits[:3]
+            if b.package_code not in direct_codes
+        ]
+        
+        logger.info(f"🔍 Mock search found {len(direct_matches)} direct matches, {len(related_benefits)} related")
+        
+        return {
+            "direct_matches": direct_matches[:max_results],
+            "related_benefits": related_benefits[:max_results]
+        }
+    
+    async def search_similar_procedures(
+        self,
+        procedure_name: str,
+        max_results: int = 10
+    ) -> List[Dict[str, Any]]:
+        """Search for similar procedures."""
+        if self.mock_mode:
+            return self._mock_similar_procedures(procedure_name, max_results)
+        
+        # Original implementation continues...
+        try:
+            # Generate embedding for procedure name
+            embedding = self._generate_embedding(procedure_name)
+            
+            # Perform k-NN search with score
+            query = {
+                "size": max_results,
+                "query": {
+                    "knn": {
+                        "procedure_embedding": {
+                            "vector": embedding,
+                            "k": max_results
+                        }
+                    }
+                }
+            }
+            
+            response = self.client.search(
+                index=self.index_name,
+                body=query
+            )
+            
+            results = []
+            for hit in response['hits']['hits']:
+                benefit = self._parse_benefit(hit['_source'])
+                results.append({
+                    "benefit": benefit,
+                    "similarity_score": hit['_score'] / 100.0  # Normalize score
+                })
+            
+            return results
+            
+        except Exception as e:
+            logger.error(f"Error searching similar procedures: {e}")
+            return []
+    
+    def _mock_similar_procedures(
+        self,
+        procedure_name: str,
+        max_results: int = 10
+    ) -> List[Dict[str, Any]]:
+        """Mock implementation of similar procedure search."""
+        # Simple keyword matching for mock
+        results = []
+        query_lower = procedure_name.lower()
+        
+        for benefit in self.mock_benefits:
+            # Calculate simple similarity score based on keyword overlap
+            benefit_text = f"{benefit.procedure_name} {benefit.package_name}".lower()
+            
+            # Count matching words
+            query_words = set(query_lower.split())
+            benefit_words = set(benefit_text.split())
+            common_words = query_words & benefit_words
+            
+            if common_words:
+                similarity = len(common_words) / max(len(query_words), len(benefit_words))
+                results.append({
+                    "benefit": benefit,
+                    "similarity_score": similarity
+                })
+        
+        # Sort by similarity score
+        results.sort(key=lambda x: x['similarity_score'], reverse=True)
+        
+        logger.info(f"🔍 Mock similar search found {len(results)} results for '{procedure_name}'")
+        
+        return results[:max_results]
