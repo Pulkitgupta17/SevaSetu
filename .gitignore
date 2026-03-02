@@ -50,3 +50,4 @@ coverage/
 # Keep TypeScript source files
 !src/**/*.ts
 !infrastructure/**/*.ts
+!/local-api-server.js
