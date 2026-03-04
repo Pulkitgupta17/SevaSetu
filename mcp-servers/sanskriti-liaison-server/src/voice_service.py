@@ -1,6 +1,8 @@
 """Amazon Polly voice synthesis service."""
 
 import logging
+import os
+import uuid
 from typing import Optional
 import boto3
 from botocore.exceptions import ClientError
@@ -25,9 +27,12 @@ class VoiceService:
         """Initialize voice service.
         
         Args:
-            region: AWS region for Polly
+            region: AWS region for Polly and S3
         """
         self.polly_client = boto3.client("polly", region_name=region)
+        self.s3_client = boto3.client("s3", region_name=region)
+        self.region = region
+        self.audio_bucket = os.getenv("S3_AUDIO_BUCKET", "")
         
     def get_default_voice(self, language: str) -> str:
         """Get default voice ID for a language.
@@ -78,15 +83,19 @@ class VoiceService:
             # Synthesize speech
             response = self.polly_client.synthesize_speech(**synthesis_params)
             
+            # Read audio stream
+            audio_bytes = response["AudioStream"].read()
+            
             # Calculate approximate duration (rough estimate)
             # Average speaking rate is ~150 words per minute
             word_count = len(text.split())
             duration = (word_count / 150) * 60
             
-            # In production, you would upload to S3 and return URL
-            # For now, return metadata
+            # Upload to S3 and generate a presigned URL
+            audio_url = self._upload_audio_to_s3(audio_bytes)
+            
             return AudioContent(
-                audio_url=None,  # Would be S3 URL in production
+                audio_url=audio_url,
                 duration_seconds=duration,
                 format="mp3",
                 language=language,
@@ -100,6 +109,37 @@ class VoiceService:
             logger.error(f"Voice synthesis error: {e}")
             raise
     
+    def _upload_audio_to_s3(self, audio_bytes: bytes) -> Optional[str]:
+        """Upload Polly audio bytes to S3 and return a presigned URL.
+        
+        Args:
+            audio_bytes: MP3 audio bytes from Polly
+            
+        Returns:
+            Presigned URL (valid for 1 hour) or None if no bucket configured
+        """
+        if not self.audio_bucket:
+            logger.warning("S3_AUDIO_BUCKET not set — audio will not be stored")
+            return None
+        
+        key = f"audio/{uuid.uuid4()}.mp3"
+        try:
+            self.s3_client.put_object(
+                Bucket=self.audio_bucket,
+                Key=key,
+                Body=audio_bytes,
+                ContentType="audio/mpeg",
+            )
+            url = self.s3_client.generate_presigned_url(
+                "get_object",
+                Params={"Bucket": self.audio_bucket, "Key": key},
+                ExpiresIn=3600,
+            )
+            return url
+        except ClientError as e:
+            logger.error(f"Failed to upload audio to S3: {e}")
+            return None
+
     def _get_voice_id(self, language: str, voice_profile: Optional[VoiceProfile]) -> str:
         """Get appropriate voice ID for language.
         

@@ -1,119 +1,209 @@
 """
 SevaSetu Backend API Server
-Connects the dashboard to MCP servers
+Connects the dashboard to real AWS services via MCP service classes.
 """
 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 import uvicorn
 import os
 import sys
 from pathlib import Path
 from typing import List, Optional
-import asyncio
-import base64
 from datetime import datetime
 import uuid
 
-# Add MCP server paths to Python path
+# Load .env before anything else
+def _load_env():
+    env_path = Path(__file__).parent / ".env"
+    if env_path.exists():
+        with open(env_path) as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    key, _, value = line.partition("=")
+                    os.environ.setdefault(key.strip(), value.strip())
+
+_load_env()
+
+# Add MCP server source paths so we can import their service classes directly
 project_root = Path(__file__).parent.parent
-lipi_scan_path = project_root / "mcp-servers" / "lipi-scan-server"
-sanskriti_path = project_root / "mcp-servers" / "sanskriti-liaison-server"
-sarthi_path = project_root / "mcp-servers" / "sarthi-registry-server"
+for sub in ("lipi-scan-server", "sanskriti-liaison-server", "sarthi-registry-server"):
+    sys.path.insert(0, str(project_root / "mcp-servers" / sub))
 
-sys.path.insert(0, str(lipi_scan_path))
-sys.path.insert(0, str(sanskriti_path))
-sys.path.insert(0, str(sarthi_path))
-
-# Now import from src
+# ── Import MCP service classes ────────────────────────────────────────────────
 try:
     from src.textract_service import TextractService
     from src.comprehend_medical_service import ComprehendMedicalService
-    from src.models import ClinicalEntities, ExtractedText
 except ImportError as e:
-    print(f"Warning: Could not import lipi-scan services: {e}")
+    print(f"⚠️  Could not import lipi-scan services: {e}")
     TextractService = None
     ComprehendMedicalService = None
 
 try:
-    from src.bedrock_translator import BedrockTranslator
     from src.voice_service import VoiceService
 except ImportError as e:
-    print(f"Warning: Could not import sanskriti services: {e}")
-    BedrockTranslator = None
+    print(f"⚠️  Could not import sanskriti voice service: {e}")
     VoiceService = None
 
 try:
     from src.opensearch_service import OpenSearchService
     from src.models import MedicalCodes
 except ImportError as e:
-    print(f"Warning: Could not import sarthi services: {e}")
+    print(f"⚠️  Could not import sarthi services: {e}")
     OpenSearchService = None
     MedicalCodes = None
 
+from dynamodb_service import DynamoDBService
+
+# ── AWS clients ───────────────────────────────────────────────────────────────
+import boto3
+
+REGION = os.getenv("AWS_REGION", "us-east-1")
+S3_DOCUMENTS_BUCKET = os.getenv("S3_DOCUMENTS_BUCKET", "")
+s3_client = boto3.client("s3", region_name=REGION)
+
+# ── FastAPI app ───────────────────────────────────────────────────────────────
 app = FastAPI(title="SevaSetu API", version="1.0.0")
 
-# CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:5173",
+        "http://127.0.0.1:3000",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Initialize services (with error handling)
+# ── Initialise services ───────────────────────────────────────────────────────
+db = DynamoDBService(region_name=REGION)
+
 textract_service = None
 comprehend_service = None
-bedrock_translator = None
 voice_service = None
 opensearch_service = None
 
 try:
     if TextractService:
-        textract_service = TextractService(region_name=os.getenv("AWS_REGION", "us-east-1"))
+        textract_service = TextractService(region_name=REGION)
         print("✅ Textract service initialized")
 except Exception as e:
-    print(f"⚠️  Textract service failed to initialize: {e}")
+    print(f"⚠️  Textract service failed: {e}")
 
 try:
     if ComprehendMedicalService:
-        comprehend_service = ComprehendMedicalService(region_name=os.getenv("AWS_REGION", "us-east-1"))
+        comprehend_service = ComprehendMedicalService(region_name=REGION)
         print("✅ Comprehend Medical service initialized")
 except Exception as e:
-    print(f"⚠️  Comprehend Medical service failed to initialize: {e}")
-
-try:
-    if BedrockTranslator:
-        bedrock_translator = BedrockTranslator(region=os.getenv("AWS_REGION", "us-east-1"))
-        print("✅ Bedrock translator initialized")
-except Exception as e:
-    print(f"⚠️  Bedrock translator failed to initialize: {e}")
+    print(f"⚠️  Comprehend Medical service failed: {e}")
 
 try:
     if VoiceService:
-        voice_service = VoiceService(region=os.getenv("AWS_REGION", "us-east-1"))
-        print("✅ Voice service initialized")
+        voice_service = VoiceService(region=REGION)
+        print("✅ Voice (Polly) service initialized")
 except Exception as e:
-    print(f"⚠️  Voice service failed to initialize: {e}")
+    print(f"⚠️  Voice service failed: {e}")
 
 try:
     if OpenSearchService:
-        opensearch_service = OpenSearchService(region_name=os.getenv("AWS_REGION", "us-east-1"))
-        print("✅ OpenSearch service initialized")
+        opensearch_service = OpenSearchService(region_name=REGION)
+        mode = "mock" if opensearch_service.mock_mode else "real"
+        print(f"✅ OpenSearch service initialized ({mode} mode)")
 except Exception as e:
-    print(f"⚠️  OpenSearch service failed to initialize: {e}")
+    print(f"⚠️  OpenSearch service failed: {e}")
 
-# In-memory storage (replace with database in production)
-patients_db = {}
-cases_db = {}
-documents_db = {}
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+def _benefit_to_frontend(b, score: float = 0.9) -> dict:
+    """Map an OpenSearch Benefit object to the frontend shape."""
+    return {
+        "benefitId": b.package_code,
+        "name": b.package_name,
+        "description": b.procedure_name,
+        "matchScore": score,
+        "provider": "Public",
+        "coverageAmount": b.package_rate,
+        "eligibilityCriteria": b.eligibility_criteria or [],
+        "voiceExplanation": None,
+    }
 
 
+def _doc_to_frontend(doc: dict) -> dict:
+    """Map a stored document record to the frontend shape."""
+    entities = doc.get("clinicalEntities", {})
+    return {
+        "documentId": doc["documentId"],
+        "type": doc.get("documentType", "unknown"),
+        "uploadedAt": doc.get("uploadedAt", ""),
+        "s3Url": doc.get("s3Url", ""),
+        "extractedData": {
+            "medications": [m["name"] for m in entities.get("medications", [])],
+            "conditions": [d["name"] for d in entities.get("diagnoses", [])],
+        },
+    }
+
+
+def _build_case_response(case: dict) -> dict:
+    """Build the full case response including patient, documents, and benefits."""
+    patient_id = case["patientId"]
+    patient = db.get_patient(patient_id) or {
+        "patientId": patient_id,
+        "id": patient_id,
+        "name": "Unknown Patient",
+        "abhaId": patient_id,
+        "age": 0,
+        "gender": "unknown",
+        "location": "",
+        "conditions": [],
+    }
+
+    # Normalise patient shape
+    patient.setdefault("id", patient.get("patientId", patient_id))
+    patient.setdefault("location", patient.get("village", ""))
+    patient.setdefault("conditions", [])
+
+    # Load documents for this patient
+    raw_docs = db.get_documents_for_patient(patient_id)
+    documents = [_doc_to_frontend(d) for d in raw_docs]
+
+    # Aggregate benefits from all documents
+    matched_benefits = []
+    seen_ids: set = set()
+    for doc in raw_docs:
+        for b in doc.get("benefits", {}).get("directMatches", []):
+            bid = b.get("benefitId") or b.get("packageCode", "")
+            if bid not in seen_ids:
+                seen_ids.add(bid)
+                matched_benefits.append(b)
+
+    return {
+        "patientId": patient_id,
+        "patient": patient,
+        "documents": documents,
+        "benefits": {"matched": matched_benefits},
+        "status": case.get("status", "processing"),
+        "lastUpdated": case.get("lastUpdated", case.get("createdAt", datetime.now().isoformat())),
+    }
+
+
+async def _upload_to_s3(file_bytes: bytes, document_id: str, filename: str) -> str:
+    """Upload document bytes to S3 and return the s3:// URL."""
+    if not S3_DOCUMENTS_BUCKET:
+        return ""
+    key = f"uploads/{document_id}/{filename}"
+    s3_client.put_object(Bucket=S3_DOCUMENTS_BUCKET, Key=key, Body=file_bytes)
+    return f"s3://{S3_DOCUMENTS_BUCKET}/{key}"
+
+
+# ── Routes ────────────────────────────────────────────────────────────────────
+
+@app.get("/health")
 @app.get("/")
-async def root():
-    """Health check endpoint"""
+async def health():
     return {
         "status": "healthy",
         "service": "SevaSetu API",
@@ -121,151 +211,169 @@ async def root():
         "services": {
             "textract": "ready" if textract_service else "not available",
             "comprehend_medical": "ready" if comprehend_service else "not available",
-            "bedrock": "ready" if bedrock_translator else "not available",
             "polly": "ready" if voice_service else "not available",
-            "opensearch": "ready" if opensearch_service and not opensearch_service.mock_mode else "mock" if opensearch_service else "not available"
-        }
+            "opensearch": (
+                "mock" if (opensearch_service and opensearch_service.mock_mode)
+                else "ready" if opensearch_service
+                else "not available"
+            ),
+            "dynamodb": "ready",
+        },
     }
 
+
+# ── Patients ──────────────────────────────────────────────────────────────────
+
+@app.get("/patients")
+async def get_patients():
+    return db.list_patients()
+
+
+@app.get("/patients/search")
+async def search_patients(q: str = ""):
+    return db.search_patients(q) if q else db.list_patients()
+
+
+@app.get("/patients/{patient_id}")
+async def get_patient(patient_id: str):
+    patient = db.get_patient(patient_id)
+    if not patient:
+        raise HTTPException(status_code=404, detail="Patient not found")
+    patient.setdefault("id", patient.get("patientId", patient_id))
+    patient.setdefault("location", patient.get("village", ""))
+    return patient
+
+
+@app.post("/patients", status_code=201)
+async def create_patient(patient: dict):
+    if "patientId" not in patient:
+        patient["patientId"] = str(uuid.uuid4())
+    patient.setdefault("id", patient["patientId"])
+    patient["createdAt"] = datetime.now().isoformat()
+    db.put_patient(patient)
+    return patient
+
+
+# ── Cases ─────────────────────────────────────────────────────────────────────
+
+@app.get("/cases")
+async def get_cases():
+    cases = db.list_cases()
+    return [_build_case_response(c) for c in cases]
+
+
+@app.get("/cases/{patient_id}")
+async def get_case(patient_id: str):
+    case = db.get_case(patient_id)
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    return _build_case_response(case)
+
+
+# ── Documents ─────────────────────────────────────────────────────────────────
 
 @app.post("/documents/upload")
 async def upload_document(
     file: UploadFile = File(...),
     patientId: str = Form(...),
-    documentType: str = Form(...)
+    documentType: str = Form(...),
 ):
-    """Upload and process a medical document"""
-    
-    # Check if services are available
+    """Upload and process a medical document through the full AWS pipeline."""
     if not textract_service or not comprehend_service or not opensearch_service:
         raise HTTPException(
             status_code=503,
-            detail="Required services not available. Check server logs."
+            detail="Required AWS services not available. Check server logs.",
         )
-    
+
     try:
-        # Generate document ID
         document_id = str(uuid.uuid4())
-        
-        # Read file content
-        file_content = await file.read()
-        
-        # Step 1: Extract text using Textract
-        print(f"📄 Processing document {document_id} with Textract...")
+        file_bytes = await file.read()
+
+        # 1. Upload to S3
+        s3_url = await _upload_to_s3(file_bytes, document_id, file.filename or "document")
+        print(f"📦 Uploaded to S3: {s3_url or '(no S3 bucket configured)'}")
+
+        # 2. Extract text with Textract
+        print(f"📄 Running Textract on document {document_id}…")
         extracted_text = await textract_service.extract_text_from_bytes(
-            document_bytes=file_content,
-            document_id=document_id
+            document_bytes=file_bytes,
+            document_id=document_id,
         )
-        
-        # Step 2: Extract clinical entities using Comprehend Medical
-        print(f"🏥 Extracting clinical entities...")
+
+        # 3. Extract clinical entities with Comprehend Medical
+        print("🏥 Extracting clinical entities…")
         clinical_entities = await comprehend_service.extract_entities(
             text=extracted_text.raw_text
         )
-        
-        # Step 3: Match PM-JAY benefits
-        print(f"💰 Matching PM-JAY benefits...")
-        
-        # Collect medical codes
-        icd10_codes = []
-        snomed_codes = []
-        
-        for diagnosis in clinical_entities.diagnoses:
-            if diagnosis.icd10_code:
-                icd10_codes.append(diagnosis.icd10_code)
-            if diagnosis.snomed_code:
-                snomed_codes.append(diagnosis.snomed_code)
-        
+
+        # 4. Match PM-JAY benefits (mock or real OpenSearch)
+        print("💰 Matching PM-JAY benefits…")
+        icd10_codes = [d.icd10_code for d in clinical_entities.diagnoses if d.icd10_code]
+        snomed_codes = [d.snomed_code for d in clinical_entities.diagnoses if d.snomed_code]
         medical_codes = MedicalCodes(
             icd10_codes=icd10_codes,
             snomed_codes=snomed_codes,
-            procedure_codes=[]
+            procedure_codes=[],
         )
-        
-        benefits = await opensearch_service.search_benefits_by_codes(medical_codes)
-        
-        # Store document
-        documents_db[document_id] = {
-            "id": document_id,
+        raw_benefits = await opensearch_service.search_benefits_by_codes(medical_codes)
+
+        # Build document record
+        direct_matched = [_benefit_to_frontend(b, 0.9) for b in raw_benefits["direct_matches"]]
+        related_matched = [_benefit_to_frontend(b, 0.7) for b in raw_benefits["related_benefits"]]
+
+        doc_record = {
+            "documentId": document_id,
             "patientId": patientId,
             "documentType": documentType,
             "fileName": file.filename,
             "uploadedAt": datetime.now().isoformat(),
             "status": "processed",
+            "s3Url": s3_url,
             "extractedText": extracted_text.raw_text,
             "confidence": extracted_text.confidence,
             "clinicalEntities": {
                 "medications": [
-                    {
-                        "name": med.name,
-                        "genericName": med.generic_name,
-                        "confidence": med.confidence
-                    }
-                    for med in clinical_entities.medications
+                    {"name": m.name, "genericName": m.generic_name, "confidence": m.confidence}
+                    for m in clinical_entities.medications
                 ],
                 "diagnoses": [
-                    {
-                        "name": diag.name,
-                        "confidence": diag.confidence,
-                        "icd10Code": diag.icd10_code,
-                        "snomedCode": diag.snomed_code
-                    }
-                    for diag in clinical_entities.diagnoses
+                    {"name": d.name, "confidence": d.confidence, "icd10Code": d.icd10_code, "snomedCode": d.snomed_code}
+                    for d in clinical_entities.diagnoses
                 ],
                 "procedures": [
-                    {
-                        "name": proc.name,
-                        "confidence": proc.confidence
-                    }
-                    for proc in clinical_entities.procedures
-                ]
+                    {"name": p.name, "confidence": p.confidence}
+                    for p in clinical_entities.procedures
+                ],
             },
             "benefits": {
-                "directMatches": [
-                    {
-                        "packageCode": b.package_code,
-                        "packageName": b.package_name,
-                        "procedureName": b.procedure_name,
-                        "packageRate": b.package_rate,
-                        "preAuthRequired": b.pre_auth_required,
-                        "specialty": b.specialty
-                    }
-                    for b in benefits["direct_matches"]
-                ],
-                "relatedBenefits": [
-                    {
-                        "packageCode": b.package_code,
-                        "packageName": b.package_name,
-                        "procedureName": b.procedure_name,
-                        "packageRate": b.package_rate,
-                        "specialty": b.specialty
-                    }
-                    for b in benefits["related_benefits"]
-                ]
-            }
+                "directMatches": direct_matched,
+                "relatedBenefits": related_matched,
+            },
         }
-        
-        # Create or update patient case
-        if patientId not in cases_db:
-            cases_db[patientId] = {
+        db.put_document(doc_record)
+
+        # Create / update case
+        existing_case = db.get_case(patientId)
+        if existing_case:
+            db.update_case(patientId, {
+                "status": "completed",
+                "lastUpdated": datetime.now().isoformat(),
+            })
+        else:
+            db.put_case({
                 "patientId": patientId,
-                "documents": [],
-                "status": "processing",
-                "createdAt": datetime.now().isoformat()
-            }
-        
-        cases_db[patientId]["documents"].append(document_id)
-        cases_db[patientId]["status"] = "completed"
-        
-        print(f"✅ Document processed successfully!")
-        
+                "status": "completed",
+                "createdAt": datetime.now().isoformat(),
+                "lastUpdated": datetime.now().isoformat(),
+            })
+
+        print("✅ Document processed successfully!")
         return {
             "success": True,
             "documentId": document_id,
             "message": "Document processed successfully",
-            "data": documents_db[document_id]
         }
-        
+
     except Exception as e:
         print(f"❌ Error processing document: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -273,119 +381,76 @@ async def upload_document(
 
 @app.get("/documents/{document_id}/status")
 async def get_document_status(document_id: str):
-    """Get document processing status"""
-    if document_id not in documents_db:
+    doc = db.get_document(document_id)
+    if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
-    
-    return documents_db[document_id]
+    return doc
 
 
-@app.get("/cases")
-async def get_cases():
-    """Get all patient cases"""
-    return list(cases_db.values())
-
-
-@app.get("/cases/{patient_id}")
-async def get_case(patient_id: str):
-    """Get a specific patient case"""
-    if patient_id not in cases_db:
-        raise HTTPException(status_code=404, detail="Case not found")
-    
-    case = cases_db[patient_id].copy()
-    
-    # Add document details
-    case["documentDetails"] = [
-        documents_db[doc_id] for doc_id in case["documents"]
-        if doc_id in documents_db
-    ]
-    
-    return case
-
+# ── Benefits ──────────────────────────────────────────────────────────────────
 
 @app.get("/benefits/{patient_id}")
 async def get_benefits(patient_id: str):
-    """Get PM-JAY benefits for a patient"""
-    if patient_id not in cases_db:
-        raise HTTPException(status_code=404, detail="Case not found")
-    
-    # Aggregate benefits from all documents
-    all_benefits = {
-        "directMatches": [],
-        "relatedBenefits": []
+    docs = db.get_documents_for_patient(patient_id)
+    direct: list = []
+    related: list = []
+    for doc in docs:
+        b = doc.get("benefits", {})
+        direct.extend(b.get("directMatches", []))
+        related.extend(b.get("relatedBenefits", []))
+    total = sum(b.get("coverageAmount", 0) for b in direct)
+    return {
+        "patientId": patient_id,
+        "directMatches": direct,
+        "relatedBenefits": related,
+        "totalCoverage": total,
+        "eligibilityRequirements": [],
     }
-    
-    for doc_id in cases_db[patient_id]["documents"]:
-        if doc_id in documents_db:
-            doc = documents_db[doc_id]
-            if "benefits" in doc:
-                all_benefits["directMatches"].extend(doc["benefits"]["directMatches"])
-                all_benefits["relatedBenefits"].extend(doc["benefits"]["relatedBenefits"])
-    
-    return all_benefits
 
+
+# ── Voice ─────────────────────────────────────────────────────────────────────
 
 @app.post("/voice/generate")
 async def generate_voice(request: dict):
-    """Generate voice explanation"""
-    patient_id = request.get("patientId")
+    patient_id = request.get("patientId", "")
     language = request.get("language", "hindi")
-    
-    if patient_id not in cases_db:
+
+    if not voice_service:
+        raise HTTPException(status_code=503, detail="Voice service not available")
+
+    case = db.get_case(patient_id)
+    if not case:
         raise HTTPException(status_code=404, detail="Case not found")
-    
-    # Get patient data
-    case = cases_db[patient_id]
-    
-    # Generate simple text summary
-    text = f"Patient case summary. {len(case['documents'])} documents processed."
-    
-    # Generate voice
-    audio_content = voice_service.synthesize_speech(
-        text=text,
-        language=language
+
+    docs = db.get_documents_for_patient(patient_id)
+    text = (
+        f"आपका मामला संसाधित हो गया है। {len(docs)} दस्तावेज़ अपलोड किए गए।"
+        if language == "hindi"
+        else f"Your case has been processed. {len(docs)} document(s) uploaded."
     )
-    
+
+    audio = voice_service.synthesize_speech(text=text, language=language)
+
     return {
-        "audioUrl": audio_content.audio_url,
-        "duration": audio_content.duration_seconds,
-        "format": audio_content.format,
-        "language": audio_content.language
+        "success": True,
+        "audioUrl": audio.audio_url,
+        "language": audio.language,
+        "duration": audio.duration_seconds,
+        "message": f"Voice explanation generated in {language}",
     }
 
 
-@app.get("/patients")
-async def get_patients():
-    """Get all patients"""
-    return list(patients_db.values())
+# ── Sync ──────────────────────────────────────────────────────────────────────
+
+@app.post("/sync")
+async def sync(data: dict):
+    return {"success": True, "synced": len(data)}
 
 
-@app.get("/patients/{patient_id}")
-async def get_patient(patient_id: str):
-    """Get a specific patient"""
-    if patient_id not in patients_db:
-        # Return mock patient data
-        return {
-            "id": patient_id,
-            "name": "Test Patient",
-            "abhaId": patient_id,
-            "age": 45,
-            "gender": "M"
-        }
-    
-    return patients_db[patient_id]
-
+# ── Entrypoint ────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
-    print("🚀 Starting SevaSetu Backend API Server...")
-    print("📍 Server will be available at: http://localhost:8000")
-    print("📚 API docs at: http://localhost:8000/docs")
-    print("")
-    
-    uvicorn.run(
-        "main:app",
-        host="0.0.0.0",
-        port=8000,
-        reload=True,
-        log_level="info"
-    )
+    print("🚀 Starting SevaSetu Backend API Server…")
+    print("📍 http://localhost:8000")
+    print("📚 API docs: http://localhost:8000/docs")
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True, log_level="info")
