@@ -1,12 +1,39 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Upload, FileText, X, CheckCircle, AlertCircle } from 'lucide-react';
+import { Upload, FileText, X, CheckCircle, AlertCircle, User } from 'lucide-react';
 import { apiService } from '../services/api';
+
+const DOC_TYPES = [
+  { value: 'prescription', label: 'Prescription' },
+  { value: 'lab_report', label: 'Lab Report' },
+  { value: 'discharge_summary', label: 'Discharge Summary' },
+  { value: 'medical_certificate', label: 'Medical Certificate' },
+  { value: 'other', label: 'Other' },
+];
+
+const OCCUPATION_OPTIONS = [
+  { value: '', label: 'Select occupation…' },
+  { value: 'farmer', label: 'Farmer (किसान)' },
+  { value: 'daily_wage_worker', label: 'Daily Wage Worker (दिहाड़ी मज़दूर)' },
+  { value: 'construction_worker', label: 'Construction Worker (राजमिस्त्री / मज़दूर)' },
+  { value: 'homemaker', label: 'Homemaker (गृहिणी)' },
+  { value: 'shopkeeper', label: 'Shopkeeper (दुकानदार)' },
+  { value: 'teacher', label: 'Teacher (शिक्षक)' },
+  { value: 'driver', label: 'Driver (चालक)' },
+  { value: 'student', label: 'Student (छात्र)' },
+  { value: 'retired', label: 'Retired (सेवानिवृत्त)' },
+  { value: 'other', label: 'Other' },
+];
 
 export function DocumentUpload() {
   const navigate = useNavigate();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [patientAbhaId, setPatientAbhaId] = useState('');
+  const [patientName, setPatientName] = useState('');
+  const [patientAge, setPatientAge] = useState('');
+  const [patientGender, setPatientGender] = useState('');
+  const [patientVillage, setPatientVillage] = useState('');
+  const [patientOccupation, setPatientOccupation] = useState('');
   const [documentType, setDocumentType] = useState('prescription');
   const [isUploading, setIsUploading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<'idle' | 'success' | 'error'>('idle');
@@ -14,25 +41,18 @@ export function DocumentUpload() {
 
   const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    console.log('File selected:', file);
-    
     if (file) {
-      // Validate file type
       const validTypes = ['image/jpeg', 'image/png', 'image/jpg', 'application/pdf'];
       if (!validTypes.includes(file.type)) {
         setErrorMessage('Please select a valid image (JPEG, PNG) or PDF file');
         setUploadStatus('error');
         return;
       }
-
-      // Validate file size (max 10MB)
       if (file.size > 10 * 1024 * 1024) {
         setErrorMessage('File size must be less than 10MB');
         setUploadStatus('error');
         return;
       }
-
-      console.log('File validated:', { name: file.name, size: file.size, type: file.type });
       setSelectedFile(file);
       setUploadStatus('idle');
       setErrorMessage('');
@@ -40,26 +60,30 @@ export function DocumentUpload() {
   };
 
   const handleUpload = async () => {
-    if (!selectedFile || !patientAbhaId || !documentType) {
-      setErrorMessage('Please select a file, enter ABHA ID, and choose a document type');
+    if (!selectedFile || !patientAbhaId) {
+      setErrorMessage('Please provide the patient ABHA ID and select a document file');
       setUploadStatus('error');
       return;
     }
-
     setIsUploading(true);
     setUploadStatus('idle');
-
     try {
-      const result = await apiService.uploadDocument(patientAbhaId, selectedFile, documentType);
-
+      await apiService.uploadDocument(patientAbhaId, selectedFile, documentType, {
+        name: patientName,
+        age: patientAge,
+        gender: patientGender,
+        village: patientVillage,
+        occupation: patientOccupation,
+      });
       setUploadStatus('success');
       setSelectedFile(null);
       setPatientAbhaId('');
-      
-      // Navigate to dashboard after 2 seconds
-      setTimeout(() => {
-        navigate('/');
-      }, 2000);
+      setPatientName('');
+      setPatientAge('');
+      setPatientGender('');
+      setPatientVillage('');
+      setPatientOccupation('');
+      setTimeout(() => navigate('/'), 2000);
     } catch (error) {
       setUploadStatus('error');
       setErrorMessage(error instanceof Error ? error.message : 'Upload failed');
@@ -68,156 +92,203 @@ export function DocumentUpload() {
     }
   };
 
-  const clearFile = () => {
-    setSelectedFile(null);
-    setUploadStatus('idle');
-    setErrorMessage('');
-  };
+  const labelStyle: CSSProperties = { display: 'block', fontSize: '0.75rem', fontWeight: 600, marginBottom: '0.375rem', color: 'rgba(255,255,255,0.65)' };
+  const sectionStyle: CSSProperties = { padding: '1rem', borderRadius: '0.75rem', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' };
+  const sectionLabelStyle: CSSProperties = { fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'rgba(255,255,255,0.35)', marginBottom: '0.875rem' };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="bg-white rounded-lg shadow p-8">
-        <h1 className="text-2xl font-bold text-gray-900 mb-6">Upload Medical Document</h1>
+    <div style={{ width: '100%', maxWidth: '42rem', margin: '0 auto', padding: '2rem 1rem', position: 'relative', zIndex: 10 }}>
+      {/* Back */}
+      <button onClick={() => navigate('/')}
+        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem', fontSize: '0.875rem', color: 'rgba(255,255,255,0.5)', background: 'none', border: 'none', cursor: 'pointer', marginBottom: '1.5rem', padding: 0 }}
+        onMouseEnter={e => (e.currentTarget.style.color = '#fff')}
+        onMouseLeave={e => (e.currentTarget.style.color = 'rgba(255,255,255,0.5)')}>
+        ← Back to Dashboard
+      </button>
 
-        {/* ABHA ID Input */}
-        <div className="mb-6">
-          <label className="block text-sm font-medium text-gray-700 mb-2">
-            Patient ABHA ID
-          </label>
-          <input
-            type="text"
-            value={patientAbhaId}
-            onChange={(e) => setPatientAbhaId(e.target.value)}
-            placeholder="Enter 14-digit ABHA ID"
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            disabled={isUploading}
-          />
+      <div className="glass-strong" style={{ padding: '1.75rem', boxShadow: '0 20px 60px rgba(0,0,0,0.4)' }}>
+
+        {/* Title */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.875rem', marginBottom: '1.75rem' }}>
+          <div style={{ width: '2.5rem', height: '2.5rem', borderRadius: '0.625rem', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, background: 'linear-gradient(135deg, #FF9900 0%, #e8870a 100%)' }}>
+            <Upload className="w-5 h-5" style={{ color: '#fff' }} />
+          </div>
+          <div>
+            <h1 style={{ fontSize: '1.125rem', fontWeight: 700, color: '#fff' }}>Upload Medical Document</h1>
+            <p style={{ fontSize: '0.75rem', marginTop: '0.125rem', color: 'rgba(255,255,255,0.45)' }}>
+              Processed via AWS Textract + Comprehend Medical
+            </p>
+          </div>
         </div>
 
-        {/* Document Type Selection */}
-        <div className="mb-6">
-          <label className="block text-sm font-medium text-gray-700 mb-2">
-            Document Type
-          </label>
-          <select
-            value={documentType}
-            onChange={(e) => setDocumentType(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-            disabled={isUploading}
-          >
-            <option value="prescription">Prescription</option>
-            <option value="lab_report">Lab Report</option>
-            <option value="discharge_summary">Discharge Summary</option>
-            <option value="medical_certificate">Medical Certificate</option>
-            <option value="other">Other</option>
-          </select>
-        </div>
+        {/* ── Patient Information ── */}
+        <div style={{ ...sectionStyle, marginBottom: '1rem' }}>
+          <p style={sectionLabelStyle}>Patient Information</p>
 
-        {/* File Upload Area */}
-        <div className="mb-6">
-          <label className="block text-sm font-medium text-gray-700 mb-2">
-            Document File
-          </label>
-          
-          {!selectedFile ? (
-            <label className="flex flex-col items-center justify-center w-full h-64 border-2 border-gray-300 border-dashed rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100 transition-colors">
-              <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                <Upload className="w-12 h-12 text-gray-400 mb-4" />
-                <p className="mb-2 text-sm text-gray-500">
-                  <span className="font-semibold">Click to upload</span> or drag and drop
-                </p>
-                <p className="text-xs text-gray-500">
-                  PNG, JPG, JPEG or PDF (MAX. 10MB)
-                </p>
+          {/* Row 1: Name + ABHA */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(11rem, 1fr))', gap: '0.875rem', marginBottom: '0.875rem' }}>
+            <div>
+              <label style={labelStyle}>Full Name</label>
+              <div style={{ position: 'relative' }}>
+                <User style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', width: '0.875rem', height: '0.875rem', color: 'rgba(255,255,255,0.3)', pointerEvents: 'none' }} />
+                <input type="text" value={patientName} onChange={e => setPatientName(e.target.value)}
+                  placeholder="e.g. Rajesh Kumar"
+                  className="glass-input with-icon"
+                  style={{ width: '100%' }}
+                  disabled={isUploading} />
               </div>
-              <input
-                type="file"
-                className="hidden"
-                accept="image/jpeg,image/png,image/jpg,application/pdf"
-                onChange={handleFileSelect}
-                disabled={isUploading}
-              />
+            </div>
+            <div>
+              <label style={labelStyle}>ABHA ID <span style={{ color: '#fb923c' }}>*</span></label>
+              <input type="text" value={patientAbhaId} onChange={e => setPatientAbhaId(e.target.value)}
+                placeholder="e.g. ABHA-9876543210"
+                className="glass-input"
+                style={{ width: '100%' }}
+                disabled={isUploading} />
+            </div>
+          </div>
+
+          {/* Row 2: Age + Gender + Village */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(8rem, 1fr))', gap: '0.875rem', marginBottom: '0.875rem' }}>
+            <div>
+              <label style={labelStyle}>Age</label>
+              <input type="number" value={patientAge} onChange={e => setPatientAge(e.target.value)}
+                placeholder="e.g. 45" min="1" max="120"
+                className="glass-input"
+                style={{ width: '100%' }}
+                disabled={isUploading} />
+            </div>
+            <div>
+              <label style={labelStyle}>Gender</label>
+              <select value={patientGender} onChange={e => setPatientGender(e.target.value)}
+                className="glass-input"
+                style={{ width: '100%' }}
+                disabled={isUploading}>
+                <option value="">Select…</option>
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label style={labelStyle}>Village / Town</label>
+              <input type="text" value={patientVillage} onChange={e => setPatientVillage(e.target.value)}
+                placeholder="e.g. Rampur"
+                className="glass-input"
+                style={{ width: '100%' }}
+                disabled={isUploading} />
+            </div>
+          </div>
+
+          {/* Occupation */}
+          <div>
+            <label style={labelStyle}>
+              Occupation{' '}
+              <span style={{ color: 'rgba(255,255,255,0.3)', fontWeight: 400 }}>(personalises audio explanation)</span>
             </label>
-          ) : (
-            <div className="border-2 border-gray-300 rounded-lg p-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <FileText className="w-8 h-8 text-blue-600" />
+            <select value={patientOccupation} onChange={e => setPatientOccupation(e.target.value)}
+              className="glass-input"
+              style={{ width: '100%' }}
+              disabled={isUploading}>
+              {OCCUPATION_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
+        </div>
+
+        {/* ── Document ── */}
+        <div style={{ ...sectionStyle, marginBottom: '1rem' }}>
+          <p style={sectionLabelStyle}>Document</p>
+
+          <div style={{ marginBottom: '0.875rem' }}>
+            <label style={labelStyle}>Document Type</label>
+            <select value={documentType} onChange={e => setDocumentType(e.target.value)}
+              className="glass-input"
+              style={{ width: '100%' }}
+              disabled={isUploading}>
+              {DOC_TYPES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </div>
+
+          <div>
+            <label style={labelStyle}>Document File <span style={{ color: '#fb923c' }}>*</span></label>
+            {!selectedFile ? (
+              <label style={{
+                display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                width: '100%', minHeight: '9rem', borderRadius: '0.75rem', cursor: 'pointer',
+                background: 'rgba(255,255,255,0.04)', border: '2px dashed rgba(255,255,255,0.15)',
+                transition: 'background 0.2s, border-color 0.2s',
+              }}
+                onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = 'rgba(0,168,225,0.08)'; (e.currentTarget as HTMLElement).style.borderColor = 'rgba(0,168,225,0.4)'; }}
+                onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.04)'; (e.currentTarget as HTMLElement).style.borderColor = 'rgba(255,255,255,0.15)'; }}>
+                <Upload style={{ width: '2rem', height: '2rem', marginBottom: '0.5rem', color: 'rgba(255,255,255,0.25)' }} />
+                <p style={{ fontSize: '0.875rem', color: '#fff', fontWeight: 500 }}>Click to upload or drag & drop</p>
+                <p style={{ fontSize: '0.75rem', marginTop: '0.25rem', color: 'rgba(255,255,255,0.35)' }}>PNG, JPG, JPEG or PDF · Max 10MB</p>
+                <input type="file" style={{ display: 'none' }} accept="image/jpeg,image/png,image/jpg,application/pdf" onChange={handleFileSelect} disabled={isUploading} />
+              </label>
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.75rem', borderRadius: '0.75rem', background: 'rgba(74,222,128,0.08)', border: '1px solid rgba(74,222,128,0.2)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                  <div style={{ width: '2.25rem', height: '2.25rem', borderRadius: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(74,222,128,0.15)' }}>
+                    <FileText className="w-4 h-4" style={{ color: '#4ade80' }} />
+                  </div>
                   <div>
-                    <p className="font-medium text-gray-900">{selectedFile.name}</p>
-                    <p className="text-sm text-gray-500">
-                      {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
-                    </p>
+                    <p style={{ fontSize: '0.875rem', fontWeight: 500, color: '#fff' }}>{selectedFile.name}</p>
+                    <p style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.45)' }}>{(selectedFile.size / 1024 / 1024).toFixed(2)} MB</p>
                   </div>
                 </div>
                 {!isUploading && (
-                  <button
-                    onClick={clearFile}
-                    className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-                  >
-                    <X className="w-5 h-5" />
+                  <button onClick={() => { setSelectedFile(null); setUploadStatus('idle'); }}
+                    style={{ padding: '0.375rem', borderRadius: '0.5rem', background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(255,255,255,0.4)' }}
+                    onMouseEnter={e => (e.currentTarget.style.color = 'white')}
+                    onMouseLeave={e => (e.currentTarget.style.color = 'rgba(255,255,255,0.4)')}>
+                    <X className="w-4 h-4" />
                   </button>
                 )}
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
 
-        {/* Status Messages */}
+        {/* Status messages */}
         {uploadStatus === 'success' && (
-          <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg flex items-center gap-3">
-            <CheckCircle className="w-5 h-5 text-green-600" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '1rem', borderRadius: '0.75rem', marginBottom: '1rem', background: 'rgba(74,222,128,0.12)', border: '1px solid rgba(74,222,128,0.25)' }}>
+            <CheckCircle style={{ width: '1.25rem', height: '1.25rem', flexShrink: 0, color: '#4ade80' }} />
             <div>
-              <p className="text-sm font-medium text-green-900">Upload successful!</p>
-              <p className="text-xs text-green-700">Redirecting to patient details...</p>
+              <p style={{ fontSize: '0.875rem', fontWeight: 600, color: '#4ade80' }}>Upload successful!</p>
+              <p style={{ fontSize: '0.75rem', marginTop: '0.125rem', color: 'rgba(255,255,255,0.5)' }}>AWS pipeline running — redirecting to dashboard…</p>
             </div>
           </div>
         )}
-
         {uploadStatus === 'error' && errorMessage && (
-          <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-center gap-3">
-            <AlertCircle className="w-5 h-5 text-red-600" />
-            <p className="text-sm text-red-900">{errorMessage}</p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '1rem', borderRadius: '0.75rem', marginBottom: '1rem', background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.25)' }}>
+            <AlertCircle style={{ width: '1.25rem', height: '1.25rem', flexShrink: 0, color: '#f87171' }} />
+            <p style={{ fontSize: '0.875rem', color: '#fca5a5' }}>{errorMessage}</p>
           </div>
         )}
 
-        {/* Action Buttons */}
-        <div className="flex gap-4">
-          <button
-            onClick={handleUpload}
-            disabled={!selectedFile || !patientAbhaId || isUploading}
-            className="flex-1 flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
-          >
+        {/* Actions */}
+        <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '0.75rem' }}>
+          <button onClick={handleUpload} disabled={!selectedFile || !patientAbhaId || isUploading}
+            className="btn-primary"
+            style={{ flex: 1, padding: '0.75rem 1.25rem' }}>
             {isUploading ? (
-              <>
-                <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div>
-                Uploading...
-              </>
+              <><div style={{ width: '1rem', height: '1rem', borderRadius: '50%', border: '2px solid rgba(0,0,0,0.3)', borderTopColor: 'rgba(0,0,0,0.8)', animation: 'spin 0.8s linear infinite' }} />Processing via AWS…</>
             ) : (
-              <>
-                <Upload className="w-5 h-5" />
-                Upload Document
-              </>
+              <><Upload className="w-4 h-4" />Upload & Process</>
             )}
           </button>
-
-          <button
-            onClick={() => navigate('/')}
-            disabled={isUploading}
-            className="px-6 py-3 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
+          <button onClick={() => navigate('/')} disabled={isUploading}
+            className="btn-secondary"
+            style={{ padding: '0.75rem 1.5rem' }}>
             Cancel
           </button>
         </div>
 
-        {/* Info Box */}
-        <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-          <p className="text-sm text-blue-900">
-            <strong>Note:</strong> The document will be processed automatically using OCR and medical entity extraction. 
-            Matched benefits will be available within a few minutes.
-          </p>
-        </div>
+        <p style={{ fontSize: '0.7rem', textAlign: 'center', color: 'rgba(255,255,255,0.25)' }}>
+          Document → S3 → Textract → Comprehend Medical → PM-JAY matching
+        </p>
       </div>
     </div>
   );
 }
+

@@ -15,12 +15,14 @@ logger = logging.getLogger(__name__)
 class VoiceService:
     """Handles voice synthesis using Amazon Polly."""
     
-    # Voice mappings for Indian languages
+    # Voice ID and language code mappings
     VOICE_MAPPINGS = {
-        "hindi": "Kajal",  # Indian English/Hindi voice
-        "tamil": "Kajal",  # Using Kajal for Tamil (limited Tamil support)
-        "marathi": "Kajal",  # Using Kajal for Marathi
-        "english": "Kajal"  # Indian English
+        "hindi": ("Kajal", "hi-IN"),
+        "hi":    ("Kajal", "hi-IN"),
+        "tamil": ("Kajal", "hi-IN"),
+        "marathi": ("Kajal", "hi-IN"),
+        "english": ("Kajal", "en-IN"),
+        "en":    ("Kajal", "en-IN"),
     }
     
     def __init__(self, region: str = "us-east-1"):
@@ -35,15 +37,8 @@ class VoiceService:
         self.audio_bucket = os.getenv("S3_AUDIO_BUCKET", "")
         
     def get_default_voice(self, language: str) -> str:
-        """Get default voice ID for a language.
-        
-        Args:
-            language: Target language
-            
-        Returns:
-            Default voice ID
-        """
-        return self.VOICE_MAPPINGS.get(language.lower(), "Kajal")
+        voice_id, _ = self.VOICE_MAPPINGS.get(language.lower(), ("Kajal", "hi-IN"))
+        return voice_id
     
     def synthesize_speech(
         self,
@@ -62,15 +57,16 @@ class VoiceService:
             AudioContent with synthesis metadata
         """
         try:
-            # Get voice ID for language
-            voice_id = self._get_voice_id(language, voice_profile)
+            # Get voice ID and language code
+            voice_id, lang_code = self._get_voice_id(language, voice_profile)
             
             # Prepare synthesis parameters
             synthesis_params = {
                 "Text": text,
                 "OutputFormat": "mp3",
                 "VoiceId": voice_id,
-                "Engine": "neural"  # Use neural engine for better quality
+                "LanguageCode": lang_code,
+                "Engine": "neural"
             }
             
             # Apply voice profile settings if provided
@@ -140,21 +136,11 @@ class VoiceService:
             logger.error(f"Failed to upload audio to S3: {e}")
             return None
 
-    def _get_voice_id(self, language: str, voice_profile: Optional[VoiceProfile]) -> str:
-        """Get appropriate voice ID for language.
-        
-        Args:
-            language: Target language
-            voice_profile: Optional voice profile
-            
-        Returns:
-            Voice ID for Polly
-        """
+    def _get_voice_id(self, language: str, voice_profile) -> tuple:
         if voice_profile and voice_profile.voice_id:
-            return voice_profile.voice_id
-        
-        # Use default voice mapping
-        return self.VOICE_MAPPINGS.get(language.lower(), "Kajal")
+            _, lang_code = self.VOICE_MAPPINGS.get(language.lower(), ("Kajal", "hi-IN"))
+            return voice_profile.voice_id, lang_code
+        return self.VOICE_MAPPINGS.get(language.lower(), ("Kajal", "hi-IN"))
     
     def _apply_voice_profile(self, text: str, voice_profile: VoiceProfile) -> str:
         """Apply voice profile settings using SSML.

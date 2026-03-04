@@ -14,6 +14,7 @@ export interface Patient {
   gender: 'male' | 'female' | 'other';
   phone?: string;
   village?: string;
+  occupation?: string;
   lastVisit?: Date;
 }
 
@@ -89,9 +90,9 @@ export interface Analogy {
 
 export interface PatientCase {
   patientId: string;
-  patient: Patient;
+  patient: Patient & { location?: string; conditions?: string[]; occupation?: string };
   documents: ProcessedDocument[];
-  eligibleBenefits: Benefit[];
+  benefits: { matched: any[] };
   lastUpdated: Date;
   status: CaseStatus;
   nextSteps?: string[];

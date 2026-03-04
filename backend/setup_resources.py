@@ -29,17 +29,19 @@ REGION = os.getenv("AWS_REGION", "us-east-1")
 PATIENTS_TABLE = os.getenv("DYNAMODB_PATIENTS_TABLE", "sevasetu-patients")
 CASES_TABLE = os.getenv("DYNAMODB_CASES_TABLE", "sevasetu-cases")
 DOCUMENTS_TABLE = os.getenv("DYNAMODB_DOCUMENTS_TABLE", "sevasetu-documents")
+BENEFITS_TABLE = os.getenv("DYNAMODB_BENEFITS_TABLE", "sevasetu-benefits")
 AUDIO_BUCKET = os.getenv("S3_AUDIO_BUCKET", "sevasetu-audio-dev")
 
 dynamodb = boto3.client("dynamodb", region_name=REGION)
 s3 = boto3.client("s3", region_name=REGION)
 
 
-def create_table_if_not_exists(table_name: str, key_schema: list, attribute_definitions: list, gsi: list = None):
+def create_table_if_not_exists(table_name: str, key_schema: list, attribute_definitions: list, gsi: list = None) -> bool:
+    """Create DynamoDB table if it doesn't exist. Returns True if newly created."""
     try:
         dynamodb.describe_table(TableName=table_name)
         print(f"  ✅ Table '{table_name}' already exists — skipping")
-        return
+        return False
     except ClientError as e:
         if e.response["Error"]["Code"] != "ResourceNotFoundException":
             raise
@@ -59,6 +61,7 @@ def create_table_if_not_exists(table_name: str, key_schema: list, attribute_defi
     waiter = dynamodb.get_waiter("table_exists")
     waiter.wait(TableName=table_name)
     print(f"  ✅ Table '{table_name}' created")
+    return True
 
 
 def create_s3_bucket_if_not_exists(bucket_name: str):
@@ -90,6 +93,26 @@ def create_s3_bucket_if_not_exists(bucket_name: str):
         },
     )
     print(f"  ✅ S3 bucket '{bucket_name}' created")
+
+
+def _seed_benefits_if_empty():
+    """Populate sevasetu-benefits with real PM-JAY data if the table is empty."""
+    dynamodb_res = boto3.resource("dynamodb", region_name=REGION)
+    table = dynamodb_res.Table(BENEFITS_TABLE)
+
+    # Check if table already has data
+    response = table.scan(Limit=1, Select="COUNT")
+    if response.get("Count", 0) > 0:
+        count = table.scan(Select="COUNT").get("Count", 0)
+        print(f"  ✅ Benefits table already has {count} packages — skipping seed")
+        return
+
+    # Import and run the seed
+    import importlib.util as ilu
+    spec = ilu.spec_from_file_location("seed_benefits", str(Path(__file__).parent / "seed_benefits.py"))
+    mod = ilu.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.seed_benefits()
 
 
 def main():
@@ -128,8 +151,21 @@ def main():
         ],
     )
 
+    # Benefits table (PM-JAY HBP packages)
+    just_created = create_table_if_not_exists(
+        BENEFITS_TABLE,
+        key_schema=[{"AttributeName": "packageCode", "KeyType": "HASH"}],
+        attribute_definitions=[
+            {"AttributeName": "packageCode", "AttributeType": "S"},
+        ],
+    )
+
     print("\n🪣 S3 Buckets:")
     create_s3_bucket_if_not_exists(AUDIO_BUCKET)
+
+    # Seed PM-JAY benefits if the table is empty
+    print("\n🌱 PM-JAY Benefits:")
+    _seed_benefits_if_empty()
 
     print("\n✅ All resources ready!\n")
 

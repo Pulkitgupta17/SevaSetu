@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, FileText, Heart, Download, Volume2 } from 'lucide-react';
+import { ArrowLeft, FileText, Shield, Download, Volume2, Loader2, ChevronRight, Briefcase } from 'lucide-react';
 import { format } from 'date-fns';
 import { apiService } from '../services/api';
 import { StatusBadge } from '../components/StatusBadge';
@@ -8,6 +9,11 @@ import { StatusBadge } from '../components/StatusBadge';
 export function PatientDetail() {
   const { patientId } = useParams<{ patientId: string }>();
   const navigate = useNavigate();
+  const [playingAudio, setPlayingAudio] = useState<HTMLAudioElement | null>(null);
+  const [generatingVoice, setGeneratingVoice] = useState(false);
+  const [voiceUrl, setVoiceUrl] = useState<string | null>(null);
+  const [voiceText, setVoiceText] = useState<string | null>(null);
+  const [showTranscript, setShowTranscript] = useState(false);
 
   const { data: patientCase, isLoading } = useQuery({
     queryKey: ['patient-case', patientId],
@@ -15,141 +21,184 @@ export function PatientDetail() {
     enabled: !!patientId
   });
 
+  const handleGenerateVoice = async () => {
+    if (!patientId) return;
+    setGeneratingVoice(true);
+    try {
+      const result = await apiService.generateVoiceExplanation(patientId, 'hi');
+      if (result.audioUrl) {
+        setVoiceUrl(result.audioUrl);
+        setVoiceText(result.text || null);
+        const audio = new Audio(result.audioUrl);
+        setPlayingAudio(audio);
+        audio.play();
+        audio.onended = () => setPlayingAudio(null);
+      }
+    } catch (e) {
+      console.error('Voice generation failed:', e);
+    } finally {
+      setGeneratingVoice(false);
+    }
+  };
+
+  const handlePlayBenefitAudio = (url: string) => {
+    if (playingAudio) {
+      playingAudio.pause();
+      setPlayingAudio(null);
+    }
+    const audio = new Audio(url);
+    setPlayingAudio(audio);
+    audio.play();
+    audio.onended = () => setPlayingAudio(null);
+  };
+
   if (isLoading) {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="text-center py-12">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Loading patient details...</p>
-        </div>
+      <div style={{ maxWidth: '64rem', margin: '0 auto', padding: '3rem 1rem', textAlign: 'center', position: 'relative', zIndex: 10 }}>
+        <div style={{ width: '3rem', height: '3rem', borderRadius: '50%', margin: '0 auto 1rem', border: '3px solid rgba(0,168,225,0.2)', borderTopColor: '#00a8e1', animation: 'spin 0.8s linear infinite' }} />
+        <p style={{ color: 'rgba(255,255,255,0.5)' }}>Loading patient details…</p>
       </div>
     );
   }
 
   if (!patientCase) {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="text-center py-12">
-          <p className="text-gray-600">Patient case not found</p>
-        </div>
+      <div style={{ maxWidth: '64rem', margin: '0 auto', padding: '3rem 1rem', textAlign: 'center', position: 'relative', zIndex: 10 }}>
+        <p style={{ color: '#fff' }}>Patient case not found</p>
+        <button onClick={() => navigate('/')} className="btn-blue" style={{ marginTop: '1rem', padding: '0.625rem 1.25rem', fontSize: '0.875rem' }}>Back to Dashboard</button>
       </div>
     );
   }
 
   const { patient, documents, benefits, status, lastUpdated } = patientCase;
+  const benefitList = benefits?.matched || [];
+  const occupation = (patient as any)?.occupation || '';
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {/* Back Button */}
-      <button
-        onClick={() => navigate('/')}
-        className="flex items-center gap-2 text-gray-600 hover:text-gray-900 mb-6"
-      >
-        <ArrowLeft className="w-5 h-5" />
-        Back to Dashboard
+    <div style={{ maxWidth: '64rem', margin: '0 auto', padding: '2rem 1rem', position: 'relative', zIndex: 10 }}>
+      {/* Back */}
+      <button onClick={() => navigate('/')}
+        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem', fontSize: '0.875rem', background: 'none', border: 'none', cursor: 'pointer', marginBottom: '1.5rem', padding: 0, color: 'rgba(255,255,255,0.5)' }}
+        onMouseEnter={e => (e.currentTarget.style.color = '#fff')}
+        onMouseLeave={e => (e.currentTarget.style.color = 'rgba(255,255,255,0.5)')}>
+        <ArrowLeft style={{ width: '1rem', height: '1rem' }} /> Back to Dashboard
       </button>
 
       {/* Patient Header */}
-      <div className="bg-white rounded-lg shadow p-6 mb-6">
-        <div className="flex items-start justify-between mb-4">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900 mb-2">{patient.name}</h1>
-            <div className="flex items-center gap-4 text-sm text-gray-600">
-              <span>ABHA ID: {patient.abhaId}</span>
-              <span>•</span>
-              <span>{patient.age} years</span>
-              <span>•</span>
-              <span>{patient.gender}</span>
-              <span>•</span>
-              <span>{patient.location}</span>
+      <div className="glass-strong" style={{ padding: '1.5rem', marginBottom: '1.5rem', boxShadow: '0 8px 32px rgba(0,0,0,0.3)' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: '1rem 1.5rem' }}>
+          {/* Left: avatar + identity */}
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem', flex: 1, minWidth: '16rem' }}>
+            <div style={{ width: '3.5rem', height: '3.5rem', borderRadius: '0.875rem', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.25rem', fontWeight: 700, color: '#fff', background: 'linear-gradient(135deg, #00a8e1 0%, #0078b4 100%)', boxShadow: '0 4px 16px rgba(0,168,225,0.3)' }}>
+              {patient?.name?.charAt(0)?.toUpperCase() || '?'}
+            </div>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <h1 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#fff', lineHeight: 1.3 }}>{patient?.name || 'Unknown Patient'}</h1>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 0.5rem', marginTop: '0.25rem', fontSize: '0.875rem', color: 'rgba(255,255,255,0.5)' }}>
+                <span>ABHA: <span style={{ color: '#fff' }}>{patient?.abhaId || 'N/A'}</span></span>
+                {patient?.age ? <><span>·</span><span>{patient.age} yrs</span></> : null}
+                {patient?.gender ? <><span>·</span><span style={{ textTransform: 'capitalize' }}>{patient.gender}</span></> : null}
+                {(patient?.village || patient?.location) ? <><span>·</span><span>{patient.village || patient.location}</span></> : null}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem', marginTop: '0.5rem' }}>
+                <StatusBadge status={status} />
+                {occupation && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', padding: '0.125rem 0.625rem', borderRadius: '9999px', fontSize: '0.75rem', fontWeight: 500, background: 'rgba(255,153,0,0.12)', color: '#fdba74', border: '1px solid rgba(255,153,0,0.2)' }}>
+                    <Briefcase style={{ width: '0.75rem', height: '0.75rem' }} />
+                    {occupation.replace(/_/g, ' ')}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
-          <StatusBadge status={status} />
+
+          {/* Right: voice button */}
+          <div style={{ flexShrink: 0 }}>
+            <button onClick={handleGenerateVoice} disabled={generatingVoice}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', padding: '0.75rem 1.25rem', borderRadius: '0.75rem', fontSize: '0.875rem', fontWeight: 600, cursor: generatingVoice ? 'default' : 'pointer', transition: 'all 0.2s', background: generatingVoice ? 'rgba(255,255,255,0.06)' : 'linear-gradient(135deg, rgba(255,153,0,0.25) 0%, rgba(255,153,0,0.1) 100%)', border: '1px solid rgba(255,153,0,0.35)', color: generatingVoice ? 'rgba(255,255,255,0.4)' : '#FF9900' }}>
+              {generatingVoice
+                ? <><Loader2 style={{ width: '1rem', height: '1rem', animation: 'spin 1s linear infinite' }} /> Generating…</>
+                : <><Volume2 style={{ width: '1rem', height: '1rem' }} /> Listen in Hindi</>}
+            </button>
+          </div>
         </div>
 
-        {patient.conditions && patient.conditions.length > 0 && (
-          <div className="mt-4 pt-4 border-t border-gray-200">
-            <h3 className="text-sm font-medium text-gray-700 mb-2">Medical Conditions</h3>
-            <div className="flex flex-wrap gap-2">
-              {patient.conditions.map((condition, idx) => (
-                <span
-                  key={idx}
-                  className="px-3 py-1 bg-red-50 text-red-700 text-sm rounded-full"
-                >
-                  {condition}
-                </span>
-              ))}
+        {/* Voice player */}
+        {voiceUrl && (
+          <div style={{ marginTop: '1rem', borderRadius: '0.75rem', overflow: 'hidden', background: 'rgba(255,153,0,0.07)', border: '1px solid rgba(255,153,0,0.2)' }}>
+            <div style={{ padding: '0.75rem 1rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <Volume2 style={{ width: '1rem', height: '1rem', flexShrink: 0, color: '#FF9900' }} />
+              <audio controls src={voiceUrl} style={{ flex: 1, height: '2rem', minWidth: 0, filter: 'invert(1) hue-rotate(180deg)' }} />
+              {voiceText && (
+                <button onClick={() => setShowTranscript(v => !v)}
+                  style={{ flexShrink: 0, fontSize: '0.75rem', padding: '0.375rem 0.75rem', borderRadius: '0.5rem', border: '1px solid rgba(255,255,255,0.1)', cursor: 'pointer', background: showTranscript ? 'rgba(255,153,0,0.2)' : 'rgba(255,255,255,0.06)', color: showTranscript ? '#FF9900' : 'rgba(255,255,255,0.5)' }}>
+                  {showTranscript ? 'Hide' : 'Read Text'}
+                </button>
+              )}
             </div>
+            {showTranscript && voiceText && (
+              <div style={{ padding: '0.5rem 1rem 1rem', borderTop: '1px solid rgba(255,153,0,0.15)' }}>
+                <p style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'rgba(255,153,0,0.6)', marginBottom: '0.5rem' }}>Hindi Transcript</p>
+                <p style={{ fontSize: '0.875rem', lineHeight: '1.8', color: 'rgba(255,255,255,0.75)', fontFamily: '"Noto Sans Devanagari", sans-serif' }}>{voiceText}</p>
+              </div>
+            )}
           </div>
         )}
 
-        <div className="mt-4 text-xs text-gray-500">
-          Last updated: {format(new Date(lastUpdated), 'PPpp')}
-        </div>
+        {/* Conditions */}
+        {patient?.conditions && patient.conditions.length > 0 && (
+          <div style={{ marginTop: '1rem', paddingTop: '1rem', display: 'flex', flexWrap: 'wrap', gap: '0.5rem', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+            {patient.conditions.map((c: string, i: number) => (
+              <span key={i} style={{ padding: '0.25rem 0.75rem', borderRadius: '9999px', fontSize: '0.75rem', fontWeight: 500, background: 'rgba(239,68,68,0.15)', color: '#fca5a5', border: '1px solid rgba(239,68,68,0.2)' }}>{c}</span>
+            ))}
+          </div>
+        )}
+
+        <p style={{ fontSize: '0.75rem', marginTop: '1rem', color: 'rgba(255,255,255,0.3)' }}>
+          Last updated: {format(new Date(lastUpdated || new Date()), 'PPpp')}
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Documents Section */}
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
-            <FileText className="w-5 h-5" />
-            Medical Documents ({documents.length})
-          </h2>
-          
-          {documents.length === 0 ? (
-            <p className="text-gray-500 text-sm">No documents uploaded yet</p>
-          ) : (
-            <div className="space-y-3">
-              {documents.map((doc) => (
-                <div
-                  key={doc.documentId}
-                  className="border border-gray-200 rounded-lg p-4 hover:border-blue-300 transition-colors"
-                >
-                  <div className="flex items-start justify-between mb-2">
-                    <div>
-                      <h4 className="font-medium text-gray-900">{doc.type}</h4>
-                      <p className="text-xs text-gray-500">
-                        {format(new Date(doc.uploadedAt), 'PPp')}
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => window.open(doc.s3Url, '_blank')}
-                      className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                      title="Download"
-                    >
-                      <Download className="w-4 h-4" />
-                    </button>
-                  </div>
+      {/* Two-column grid */}
+      <div className="detail-grid">
+        {/* Documents */}
+        <div className="glass" style={{ padding: '1.5rem', boxShadow: '0 4px 24px rgba(0,0,0,0.25)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.25rem' }}>
+            <div style={{ width: '2rem', height: '2rem', borderRadius: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(96,165,250,0.15)' }}>
+              <FileText style={{ width: '1rem', height: '1rem', color: '#60a5fa' }} />
+            </div>
+            <h2 style={{ fontSize: '0.9375rem', fontWeight: 600, color: '#fff', flex: 1 }}>Medical Documents</h2>
+            <span style={{ fontSize: '0.75rem', padding: '0.125rem 0.5rem', borderRadius: '9999px', background: 'rgba(96,165,250,0.15)', color: '#60a5fa' }}>{documents?.length || 0}</span>
+          </div>
 
+          {!documents?.length ? (
+            <p style={{ fontSize: '0.875rem', textAlign: 'center', padding: '2rem 0', color: 'rgba(255,255,255,0.3)' }}>No documents uploaded yet</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              {documents.map((doc: any) => (
+                <div key={doc.documentId} style={{ padding: '1rem', borderRadius: '0.75rem', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                    <div>
+                      <h4 style={{ fontSize: '0.875rem', fontWeight: 600, color: '#fff', textTransform: 'capitalize' }}>{doc.type?.replace('_', ' ')}</h4>
+                      <p style={{ fontSize: '0.75rem', marginTop: '0.125rem', color: 'rgba(255,255,255,0.4)' }}>{format(new Date(doc.uploadedAt), 'PPp')}</p>
+                    </div>
+                    {doc.s3Url && (
+                      <button onClick={() => window.open(doc.s3Url, '_blank')}
+                        style={{ padding: '0.375rem', background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(0,168,225,0.7)' }}
+                        onMouseEnter={e => (e.currentTarget.style.color = '#00a8e1')}
+                        onMouseLeave={e => (e.currentTarget.style.color = 'rgba(0,168,225,0.7)')}>
+                        <Download style={{ width: '1rem', height: '1rem' }} />
+                      </button>
+                    )}
+                  </div>
                   {doc.extractedData && (
-                    <div className="mt-3 pt-3 border-t border-gray-100">
-                      <p className="text-xs text-gray-500 mb-2">Extracted Information:</p>
-                      <div className="space-y-1">
-                        {doc.extractedData.conditions && doc.extractedData.conditions.length > 0 && (
-                          <div className="flex flex-wrap gap-1">
-                            {doc.extractedData.conditions.map((condition, idx) => (
-                              <span
-                                key={idx}
-                                className="px-2 py-0.5 bg-red-50 text-red-600 text-xs rounded"
-                              >
-                                {condition}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                        {doc.extractedData.medications && doc.extractedData.medications.length > 0 && (
-                          <div className="flex flex-wrap gap-1">
-                            {doc.extractedData.medications.map((med, idx) => (
-                              <span
-                                key={idx}
-                                className="px-2 py-0.5 bg-blue-50 text-blue-600 text-xs rounded"
-                              >
-                                {med}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
+                    <div style={{ marginTop: '0.5rem', paddingTop: '0.5rem', display: 'flex', flexWrap: 'wrap', gap: '0.375rem', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                      {doc.extractedData.conditions?.map((c: string, i: number) => (
+                        <span key={i} style={{ padding: '0.125rem 0.5rem', borderRadius: '0.25rem', fontSize: '0.75rem', background: 'rgba(239,68,68,0.12)', color: '#fca5a5' }}>{c}</span>
+                      ))}
+                      {doc.extractedData.medications?.map((m: string, i: number) => (
+                        <span key={i} style={{ padding: '0.125rem 0.5rem', borderRadius: '0.25rem', fontSize: '0.75rem', background: 'rgba(96,165,250,0.12)', color: '#93c5fd' }}>{m}</span>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -158,74 +207,61 @@ export function PatientDetail() {
           )}
         </div>
 
-        {/* Benefits Section */}
-        <div className="bg-white rounded-lg shadow p-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
-            <Heart className="w-5 h-5" />
-            Matched Benefits ({benefits.matched.length})
-          </h2>
+        {/* Benefits */}
+        <div className="glass" style={{ padding: '1.5rem', boxShadow: '0 4px 24px rgba(0,0,0,0.25)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1.25rem' }}>
+            <div style={{ width: '2rem', height: '2rem', borderRadius: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(74,222,128,0.15)' }}>
+              <Shield style={{ width: '1rem', height: '1rem', color: '#4ade80' }} />
+            </div>
+            <h2 style={{ fontSize: '0.9375rem', fontWeight: 600, color: '#fff', flex: 1 }}>PM-JAY Matched Benefits</h2>
+            <span style={{ fontSize: '0.75rem', padding: '0.125rem 0.5rem', borderRadius: '9999px', background: 'rgba(74,222,128,0.15)', color: '#4ade80' }}>{benefitList.length}</span>
+          </div>
 
-          {benefits.matched.length === 0 ? (
-            <p className="text-gray-500 text-sm">No benefits matched yet</p>
+          {benefitList.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '2rem 0' }}>
+              <Shield style={{ width: '2.5rem', height: '2.5rem', margin: '0 auto 0.75rem', color: 'rgba(255,255,255,0.15)' }} />
+              <p style={{ fontSize: '0.875rem', color: 'rgba(255,255,255,0.3)' }}>No benefits matched yet</p>
+              <p style={{ fontSize: '0.75rem', marginTop: '0.25rem', color: 'rgba(255,255,255,0.2)' }}>Upload a medical document to trigger matching</p>
+            </div>
           ) : (
-            <div className="space-y-3">
-              {benefits.matched.map((benefit) => (
-                <div
-                  key={benefit.benefitId}
-                  className="border border-gray-200 rounded-lg p-4 hover:border-green-300 transition-colors"
-                >
-                  <div className="flex items-start justify-between mb-2">
-                    <div>
-                      <h4 className="font-medium text-gray-900">{benefit.name}</h4>
-                      <p className="text-sm text-gray-600 mt-1">{benefit.description}</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              {benefitList.map((benefit: any) => (
+                <div key={benefit.benefitId || benefit.packageCode} style={{ padding: '1rem', borderRadius: '0.75rem', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                    <div style={{ flex: 1, paddingRight: '0.75rem' }}>
+                      <h4 style={{ fontSize: '0.875rem', fontWeight: 600, color: '#fff', lineHeight: 1.3 }}>{benefit.name || benefit.packageName}</h4>
+                      {benefit.description && <p style={{ fontSize: '0.75rem', marginTop: '0.25rem', color: 'rgba(255,255,255,0.45)' }}>{benefit.description}</p>}
                     </div>
-                    <span className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded-full font-medium">
-                      {Math.round(benefit.matchScore * 100)}% match
-                    </span>
-                  </div>
-
-                  <div className="mt-3 pt-3 border-t border-gray-100">
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div>
-                        <span className="text-gray-500">Provider:</span>
-                        <span className="ml-1 text-gray-900">{benefit.provider}</span>
-                      </div>
-                      <div>
-                        <span className="text-gray-500">Coverage:</span>
-                        <span className="ml-1 text-gray-900">{benefit.coverageAmount}</span>
-                      </div>
-                    </div>
-
-                    {benefit.eligibilityCriteria && benefit.eligibilityCriteria.length > 0 && (
-                      <div className="mt-2">
-                        <p className="text-gray-500 mb-1">Eligibility:</p>
-                        <ul className="list-disc list-inside text-gray-700 space-y-0.5">
-                          {benefit.eligibilityCriteria.map((criteria, idx) => (
-                            <li key={idx}>{criteria}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    {benefit.voiceExplanation && (
-                      <button
-                        onClick={() => {
-                          // Play voice explanation
-                          const audio = new Audio(benefit.voiceExplanation);
-                          audio.play();
-                        }}
-                        className="mt-3 flex items-center gap-2 px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors text-sm"
-                      >
-                        <Volume2 className="w-4 h-4" />
-                        Play Explanation
-                      </button>
+                    {benefit.matchScore != null && (
+                      <span style={{ flexShrink: 0, fontSize: '0.75rem', fontWeight: 700, padding: '0.25rem 0.5rem', borderRadius: '9999px', background: 'rgba(74,222,128,0.15)', color: '#4ade80' }}>
+                        {Math.round(benefit.matchScore * 100)}%
+                      </span>
                     )}
                   </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', fontSize: '0.75rem', marginBottom: '0.5rem', color: 'rgba(255,255,255,0.45)' }}>
+                    {benefit.provider && <div><span style={{ color: 'rgba(255,255,255,0.3)' }}>Provider: </span><span style={{ color: '#fff' }}>{benefit.provider}</span></div>}
+                    {benefit.coverageAmount && <div><span style={{ color: 'rgba(255,255,255,0.3)' }}>Coverage: </span><span style={{ color: '#4ade80', fontWeight: 700 }}>{benefit.coverageAmount}</span></div>}
+                  </div>
+                  {benefit.voiceExplanation && (
+                    <button onClick={() => handlePlayBenefitAudio(benefit.voiceExplanation)}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem', fontSize: '0.75rem', padding: '0.375rem 0.75rem', borderRadius: '0.5rem', marginTop: '0.25rem', background: 'rgba(255,153,0,0.1)', color: '#FF9900', border: '1px solid rgba(255,153,0,0.2)', cursor: 'pointer' }}>
+                      <Volume2 style={{ width: '0.875rem', height: '0.875rem' }} /> Play Hindi Explanation
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
           )}
         </div>
+      </div>
+
+      {/* PM-JAY info */}
+      <div className="glass" style={{ marginTop: '1.25rem', padding: '1rem', display: 'flex', alignItems: 'flex-start', gap: '0.75rem', borderColor: 'rgba(0,168,225,0.2)' }}>
+        <ChevronRight style={{ width: '1rem', height: '1rem', flexShrink: 0, marginTop: '0.125rem', color: '#00a8e1' }} />
+        <p style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)' }}>
+          Benefits matched using real PM-JAY HBP packages via AWS DynamoDB.
+          To enroll, contact nearest PM-JAY empanelled hospital with ABHA ID and Aadhaar card.
+        </p>
       </div>
     </div>
   );

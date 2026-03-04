@@ -85,23 +85,20 @@ class APIService {
   async uploadDocument(
     patientId: string,
     file: File,
-    documentType: string
+    documentType: string,
+    patientInfo?: { name?: string; age?: string; gender?: string; village?: string; occupation?: string }
   ): Promise<UploadResult> {
-    console.log('Uploading document:', { patientId, documentType, fileName: file.name, fileSize: file.size });
-    
     const formData = new FormData();
     formData.append('file', file);
     formData.append('patientId', patientId);
     formData.append('documentType', documentType);
+    if (patientInfo?.name) formData.append('patientName', patientInfo.name);
+    if (patientInfo?.age) formData.append('patientAge', patientInfo.age);
+    if (patientInfo?.gender) formData.append('patientGender', patientInfo.gender);
+    if (patientInfo?.village) formData.append('patientVillage', patientInfo.village);
+    if (patientInfo?.occupation) formData.append('patientOccupation', patientInfo.occupation);
 
-    console.log('FormData entries:');
-    for (const [key, value] of formData.entries()) {
-      console.log(`  ${key}:`, value instanceof File ? `File(${value.name})` : value);
-    }
-
-    // Don't set Content-Type header - axios will set it automatically with the boundary
     const response = await this.client.post('/documents/upload', formData);
-
     return response.data;
   }
 

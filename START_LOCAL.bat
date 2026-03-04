@@ -19,7 +19,7 @@ if errorlevel 1 (
 )
 
 REM ── 2. Set up AWS resources (idempotent) ────────────────────
-echo [2/3] Creating DynamoDB tables and S3 audio bucket (if not exist)...
+echo [2/3] Creating DynamoDB tables, S3 bucket, and seeding PM-JAY benefits (if not exist)...
 python setup_resources.py
 if errorlevel 1 (
     echo WARNING: Resource setup encountered errors. Check AWS credentials.
@@ -39,7 +39,7 @@ echo     cd dashboard
 echo     npm install
 echo     npm run dev
 echo.
-echo   Then open: http://localhost:5173
+echo   Then open: http://localhost:3000
 echo.
 echo   API docs: http://localhost:8000/docs
 echo   Health:   http://localhost:8000/health

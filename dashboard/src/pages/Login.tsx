@@ -1,6 +1,7 @@
+import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Heart, LogIn } from 'lucide-react';
+import { Activity, LogIn, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 
 export function Login() {
@@ -8,14 +9,14 @@ export function Login() {
   const { login } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
     setIsLoading(true);
-
     try {
       await login(username, password);
       navigate('/');
@@ -27,26 +28,34 @@ export function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center px-4">
-      <div className="max-w-md w-full bg-white rounded-lg shadow-xl p-8">
+    <div className="min-h-screen flex items-center justify-center px-4 py-12 relative z-10">
+      {/* Card */}
+      <div className="w-full max-w-sm glass-strong p-10 shadow-2xl"
+        style={{ boxShadow: '0 32px 80px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.08)' }}>
+
         {/* Logo */}
-        <div className="flex flex-col items-center mb-8">
-          <Heart className="w-16 h-16 text-blue-600 mb-4" />
-          <h1 className="text-3xl font-bold text-gray-900">SevaSetu</h1>
-          <p className="text-gray-600 mt-2">Healthcare Bridge for Rural India</p>
+        <div className="flex flex-col items-center mb-10">
+          <div className="w-14 h-14 rounded-2xl flex items-center justify-center mb-5"
+            style={{ background: 'linear-gradient(135deg, #FF9900 0%, #e8870a 100%)', boxShadow: '0 8px 24px rgba(255,153,0,0.35)' }}>
+            <Activity className="w-8 h-8 text-white" />
+          </div>
+          <h1 className="text-2xl font-bold text-white tracking-wide">SevaSetu</h1>
+          <p className="mt-2 text-sm text-center" style={{ color: 'rgba(255,255,255,0.4)', lineHeight: '1.5' }}>
+            AI-powered healthcare for rural India
+          </p>
         </div>
 
-        {/* Login Form */}
-        <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Form */}
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'rgba(255,255,255,0.5)' }}>
               Username
             </label>
             <input
               type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="glass-input w-full px-4 py-3 text-sm"
               placeholder="Enter your username"
               required
               disabled={isLoading}
@@ -54,51 +63,69 @@ export function Login() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'rgba(255,255,255,0.5)' }}>
               Password
             </label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              placeholder="Enter your password"
-              required
-              disabled={isLoading}
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="glass-input w-full px-4 py-3 pr-12 text-sm"
+                placeholder="Enter your password"
+                required
+                disabled={isLoading}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3 top-1/2 -translate-y-1/2"
+                style={{ color: 'rgba(255,255,255,0.4)' }}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
 
           {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
-              <p className="text-sm text-red-900">{error}</p>
+            <div className="flex items-center gap-2 p-3 rounded-xl text-sm"
+              style={{ background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)', color: '#fca5a5' }}>
+              <span>⚠</span> {error}
             </div>
           )}
 
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
+            className="btn-primary w-full flex items-center justify-center gap-2 px-6 py-3 text-sm"
           >
             {isLoading ? (
               <>
-                <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div>
-                Logging in...
+                <div className="animate-spin rounded-full h-4 w-4 border-2 border-black/30 border-t-black/80"></div>
+                Signing in…
               </>
             ) : (
               <>
-                <LogIn className="w-5 h-5" />
-                Login
+                <LogIn className="w-4 h-4" />
+                Sign In
               </>
             )}
           </button>
         </form>
 
-        {/* Demo Credentials */}
-        <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-          <p className="text-sm text-blue-900 font-medium mb-2">Demo Credentials:</p>
-          <p className="text-xs text-blue-700">Username: demo</p>
-          <p className="text-xs text-blue-700">Password: demo123</p>
+        {/* Demo hint */}
+        <div className="mt-8 p-4 rounded-xl" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+          <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'rgba(255,255,255,0.3)' }}>Demo Access</p>
+          <div className="flex gap-6 text-xs" style={{ color: 'rgba(255,255,255,0.45)' }}>
+            <span>Username: <strong className="text-white">demo</strong></span>
+            <span>Password: <strong className="text-white">demo123</strong></span>
+          </div>
         </div>
+
+        {/* Footer */}
+        <p className="text-center mt-6 text-xs" style={{ color: 'rgba(255,255,255,0.18)' }}>
+          PM-JAY Integrated · Powered by AWS
+        </p>
       </div>
     </div>
   );

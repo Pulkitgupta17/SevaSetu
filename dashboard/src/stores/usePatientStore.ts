@@ -4,7 +4,7 @@
 
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { PatientCase, Patient, SyncStatus } from '../types';
+import type { PatientCase, SyncStatus } from '../types';
 
 interface PatientStore {
   cases: PatientCase[];

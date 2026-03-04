@@ -1,5 +1,5 @@
 import { format } from 'date-fns';
-import { User, Calendar, FileText, AlertCircle } from 'lucide-react';
+import { User, Calendar, FileText, Shield, Briefcase } from 'lucide-react';
 import { StatusBadge } from './StatusBadge';
 import type { PatientCase } from '../types';
 
@@ -9,92 +9,83 @@ interface PatientCaseCardProps {
 }
 
 export function PatientCaseCard({ patientCase, onClick }: PatientCaseCardProps) {
-  const { patient, documents, eligibleBenefits, status, lastUpdated } = patientCase;
-  
-  // Safe defaults for undefined properties
-  const benefitCount = eligibleBenefits?.length || 0;
-  const location = patient?.village || patient?.location || 'N/A';
+  const { patient, documents, benefits, status, lastUpdated } = patientCase;
+  const benefitCount = benefits?.matched?.length || 0;
+  const location = patient?.village || patient?.location || '';
 
   return (
     <div
       onClick={onClick}
-      className="bg-white rounded-lg shadow hover:shadow-md transition-shadow cursor-pointer p-6"
+      className="glass glass-hover"
+      style={{ padding: '0.875rem 1.125rem', cursor: 'pointer', boxShadow: '0 2px 16px rgba(0,0,0,0.2)' }}
     >
-      <div className="flex items-start justify-between mb-4">
-        <div className="flex items-start gap-4">
-          {/* Avatar */}
-          <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
-            <User className="w-6 h-6 text-blue-600" />
-          </div>
+      {/* Main row */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+        {/* Avatar */}
+        <div style={{
+          width: '2.5rem', height: '2.5rem', borderRadius: '50%', flexShrink: 0,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          fontSize: '0.875rem', fontWeight: 700, color: '#fff',
+          background: 'linear-gradient(135deg, #00a8e1 0%, #0078b4 100%)',
+        }}>
+          {patient?.name ? patient.name.charAt(0).toUpperCase() : <User className="w-4 h-4" />}
+        </div>
 
-          {/* Patient Info */}
-          <div>
-            <h3 className="text-lg font-semibold text-gray-900">{patient?.name || 'Unknown'}</h3>
-            <p className="text-sm text-gray-600">ABHA ID: {patient?.abhaId || 'N/A'}</p>
-            <div className="flex items-center gap-4 mt-2 text-sm text-gray-500">
-              <span>{patient?.age || '—'} years</span>
-              <span>•</span>
-              <span>{patient?.gender || '—'}</span>
-              <span>•</span>
-              <span>{location}</span>
-            </div>
+        {/* Patient info */}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.875rem', fontWeight: 600, color: '#fff' }}>
+              {patient?.name || 'Unknown Patient'}
+            </span>
+            <StatusBadge status={status} />
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 0.5rem', marginTop: '0.125rem' }}>
+            <span style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.4)' }}>{patient?.abhaId || 'N/A'}</span>
+            {patient?.age ? <span style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.35)' }}>· {patient.age} yrs</span> : null}
+            {patient?.gender ? <span style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.35)', textTransform: 'capitalize' }}>· {patient.gender}</span> : null}
+            {location ? <span style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.35)' }}>· {location}</span> : null}
           </div>
         </div>
 
-        {/* Status Badge */}
-        <StatusBadge status={status} />
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-3 gap-4 pt-4 border-t border-gray-200">
-        <div className="flex items-center gap-2">
-          <FileText className="w-4 h-4 text-gray-400" />
-          <div>
-            <p className="text-sm font-medium text-gray-900">{documents?.length || 0}</p>
-            <p className="text-xs text-gray-500">Documents</p>
+        {/* Stats */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.875rem', flexShrink: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }} title="Documents">
+            <FileText style={{ width: '0.875rem', height: '0.875rem', color: '#60a5fa' }} />
+            <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#fff' }}>{documents?.length || 0}</span>
           </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 text-gray-400" />
-          <div>
-            <p className="text-sm font-medium text-gray-900">{benefitCount}</p>
-            <p className="text-xs text-gray-500">Benefits</p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }} title="PM-JAY Benefits">
+            <Shield style={{ width: '0.875rem', height: '0.875rem', color: benefitCount > 0 ? '#4ade80' : 'rgba(255,255,255,0.25)' }} />
+            <span style={{ fontSize: '0.75rem', fontWeight: 600, color: benefitCount > 0 ? '#4ade80' : 'rgba(255,255,255,0.35)' }}>{benefitCount}</span>
           </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Calendar className="w-4 h-4 text-gray-400" />
-          <div>
-            <p className="text-sm font-medium text-gray-900">
-              {format(new Date(lastUpdated || new Date()), 'MMM d')}
-            </p>
-            <p className="text-xs text-gray-500">Last Updated</p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', color: 'rgba(255,255,255,0.35)' }}>
+            <Calendar style={{ width: '0.875rem', height: '0.875rem' }} />
+            <span style={{ fontSize: '0.75rem' }}>{format(new Date(lastUpdated || new Date()), 'MMM d')}</span>
           </div>
         </div>
       </div>
 
-      {/* Conditions Preview */}
-      {patient.conditions && patient.conditions.length > 0 && (
-        <div className="mt-4 pt-4 border-t border-gray-200">
-          <p className="text-xs text-gray-500 mb-2">Conditions:</p>
-          <div className="flex flex-wrap gap-2">
-            {patient.conditions.slice(0, 3).map((condition, idx) => (
-              <span
-                key={idx}
-                className="px-2 py-1 bg-red-50 text-red-700 text-xs rounded-full"
-              >
-                {condition}
-              </span>
-            ))}
-            {patient.conditions.length > 3 && (
-              <span className="px-2 py-1 bg-gray-100 text-gray-600 text-xs rounded-full">
-                +{patient.conditions.length - 3} more
-              </span>
-            )}
-          </div>
+      {/* Bottom chips: occupation + conditions */}
+      {((patient?.conditions && patient.conditions.length > 0) || patient?.occupation) && (
+        <div style={{ marginTop: '0.625rem', paddingTop: '0.625rem', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.375rem', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+          {patient?.occupation && (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', padding: '0.125rem 0.5rem', borderRadius: '9999px', fontSize: '0.7rem', background: 'rgba(255,153,0,0.10)', color: '#fdba74', border: '1px solid rgba(255,153,0,0.18)' }}>
+              <Briefcase style={{ width: '0.7rem', height: '0.7rem' }} />
+              {patient.occupation.replace(/_/g, ' ')}
+            </span>
+          )}
+          {patient?.conditions?.slice(0, 3).map((condition: string, idx: number) => (
+            <span key={idx} style={{ padding: '0.125rem 0.5rem', borderRadius: '9999px', fontSize: '0.7rem', background: 'rgba(239,68,68,0.12)', color: '#fca5a5', border: '1px solid rgba(239,68,68,0.15)' }}>
+              {condition}
+            </span>
+          ))}
+          {patient?.conditions && patient.conditions.length > 3 && (
+            <span style={{ padding: '0.125rem 0.5rem', borderRadius: '9999px', fontSize: '0.7rem', background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.35)' }}>
+              +{patient.conditions.length - 3}
+            </span>
+          )}
         </div>
       )}
     </div>
   );
 }
+

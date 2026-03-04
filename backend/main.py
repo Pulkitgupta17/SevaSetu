@@ -26,30 +26,67 @@ def _load_env():
 
 _load_env()
 
-# Add MCP server source paths so we can import their service classes directly
-project_root = Path(__file__).parent.parent
-for sub in ("lipi-scan-server", "sanskriti-liaison-server", "sarthi-registry-server"):
-    sys.path.insert(0, str(project_root / "mcp-servers" / sub))
+# ── Import MCP service classes via direct file paths (avoids src/ name conflict) ─
+import importlib.util as _ilu
 
-# ── Import MCP service classes ────────────────────────────────────────────────
+def _load(alias: str, filepath: str):
+    """Load a Python module from an absolute file path and register it."""
+    spec = _ilu.spec_from_file_location(alias, filepath)
+    mod = _ilu.module_from_spec(spec)
+    sys.modules[alias] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+project_root = Path(__file__).parent.parent
+_mcp = project_root / "mcp-servers"
+
+# Pre-load all src packages so relative imports inside them resolve correctly
+def _load_src_pkg(pkg_alias: str, src_dir: Path):
+    """Register a src/ directory as a named package so intra-package imports work."""
+    spec = _ilu.spec_from_file_location(
+        pkg_alias, str(src_dir / "__init__.py"),
+        submodule_search_locations=[str(src_dir)],
+    )
+    mod = _ilu.module_from_spec(spec)
+    mod.__path__ = [str(src_dir)]
+    mod.__package__ = pkg_alias
+    sys.modules[pkg_alias] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
 try:
-    from src.textract_service import TextractService
-    from src.comprehend_medical_service import ComprehendMedicalService
-except ImportError as e:
+    _load_src_pkg("lipi_src", _mcp / "lipi-scan-server" / "src")
+    _load("lipi_src.models",                      str(_mcp / "lipi-scan-server" / "src" / "models.py"))
+    _load("lipi_src.medical_code_mapper",         str(_mcp / "lipi-scan-server" / "src" / "medical_code_mapper.py"))
+    _textract_mod   = _load("lipi_src.textract_service",          str(_mcp / "lipi-scan-server" / "src" / "textract_service.py"))
+    _comprehend_mod = _load("lipi_src.comprehend_medical_service", str(_mcp / "lipi-scan-server" / "src" / "comprehend_medical_service.py"))
+    TextractService = _textract_mod.TextractService
+    ComprehendMedicalService = _comprehend_mod.ComprehendMedicalService
+    print("✅ Lipi-scan services (Textract + Comprehend Medical) loaded")
+except Exception as e:
     print(f"⚠️  Could not import lipi-scan services: {e}")
     TextractService = None
     ComprehendMedicalService = None
 
 try:
-    from src.voice_service import VoiceService
-except ImportError as e:
+    _load_src_pkg("voice_src", _mcp / "sanskriti-liaison-server" / "src")
+    _load("voice_src.models", str(_mcp / "sanskriti-liaison-server" / "src" / "models.py"))
+    _voice_mod = _load("voice_src.voice_service", str(_mcp / "sanskriti-liaison-server" / "src" / "voice_service.py"))
+    VoiceService = _voice_mod.VoiceService
+    print("✅ Sanskriti voice service (Polly) loaded")
+except Exception as e:
     print(f"⚠️  Could not import sanskriti voice service: {e}")
     VoiceService = None
 
 try:
-    from src.opensearch_service import OpenSearchService
-    from src.models import MedicalCodes
-except ImportError as e:
+    _load_src_pkg("sarthi_src", _mcp / "sarthi-registry-server" / "src")
+    _sarthi_models  = _load("sarthi_src.models",            str(_mcp / "sarthi-registry-server" / "src" / "models.py"))
+    _load("sarthi_src.data_source_verifier",                str(_mcp / "sarthi-registry-server" / "src" / "data_source_verifier.py"))
+    _opensearch_mod = _load("sarthi_src.opensearch_service", str(_mcp / "sarthi-registry-server" / "src" / "opensearch_service.py"))
+    OpenSearchService = _opensearch_mod.OpenSearchService
+    MedicalCodes = _sarthi_models.MedicalCodes
+    print("✅ Sarthi registry service (OpenSearch) loaded")
+except Exception as e:
     print(f"⚠️  Could not import sarthi services: {e}")
     OpenSearchService = None
     MedicalCodes = None
@@ -62,6 +99,7 @@ import boto3
 REGION = os.getenv("AWS_REGION", "us-east-1")
 S3_DOCUMENTS_BUCKET = os.getenv("S3_DOCUMENTS_BUCKET", "")
 s3_client = boto3.client("s3", region_name=REGION)
+bedrock_client = boto3.client("bedrock-runtime", region_name=REGION)
 
 # ── FastAPI app ───────────────────────────────────────────────────────────────
 app = FastAPI(title="SevaSetu API", version="1.0.0")
@@ -153,7 +191,7 @@ def _build_case_response(case: dict) -> dict:
     patient = db.get_patient(patient_id) or {
         "patientId": patient_id,
         "id": patient_id,
-        "name": "Unknown Patient",
+        "name": case.get("patientName") or patient_id,
         "abhaId": patient_id,
         "age": 0,
         "gender": "unknown",
@@ -218,6 +256,7 @@ async def health():
                 else "not available"
             ),
             "dynamodb": "ready",
+            "bedrock": os.getenv("BEDROCK_MODEL_ID", "anthropic.claude-3-haiku-20240307-v1:0"),
         },
     }
 
@@ -277,6 +316,11 @@ async def upload_document(
     file: UploadFile = File(...),
     patientId: str = Form(...),
     documentType: str = Form(...),
+    patientName: str = Form(default=""),
+    patientAge: str = Form(default=""),
+    patientGender: str = Form(default=""),
+    patientVillage: str = Form(default=""),
+    patientOccupation: str = Form(default=""),
 ):
     """Upload and process a medical document through the full AWS pipeline."""
     if not textract_service or not comprehend_service or not opensearch_service:
@@ -352,16 +396,32 @@ async def upload_document(
         }
         db.put_document(doc_record)
 
+        # Build patient profile from form data
+        patient_profile = {
+            "patientId": patientId,
+            "name": patientName or patientId,
+            "abhaId": patientId,
+            "age": int(patientAge) if patientAge.isdigit() else 0,
+            "gender": patientGender,
+            "village": patientVillage,
+            "location": patientVillage,
+            "occupation": patientOccupation,
+            "conditions": [],
+        }
+        db.put_patient(patient_profile)
+
         # Create / update case
         existing_case = db.get_case(patientId)
         if existing_case:
             db.update_case(patientId, {
                 "status": "completed",
                 "lastUpdated": datetime.now().isoformat(),
+                "patientName": patientName or existing_case.get("patientName", patientId),
             })
         else:
             db.put_case({
                 "patientId": patientId,
+                "patientName": patientName or patientId,
                 "status": "completed",
                 "createdAt": datetime.now().isoformat(),
                 "lastUpdated": datetime.now().isoformat(),
@@ -408,12 +468,149 @@ async def get_benefits(patient_id: str):
     }
 
 
+# ── Bedrock-powered dynamic Hindi explainer ───────────────────────────────────
+
+import json as _json
+
+def _generate_hindi_explanation_bedrock(
+    patient_name: str,
+    conditions: list,
+    medications: list,
+    benefits_list: list,
+    patient_age: int = 0,
+    patient_gender: str = "",
+    patient_village: str = "",
+    patient_occupation: str = "",
+) -> str:
+    """
+    Use Amazon Bedrock (Claude) to dynamically generate a personalized,
+    educational Hindi voice explanation for the patient — based on their
+    actual diagnosis, medications, and background.
+    Falls back to a structured template if Bedrock is unavailable.
+    """
+    age_str = f"{patient_age} वर्ष" if patient_age else ""
+    gender_map = {"male": "पुरुष", "female": "महिला", "other": "अन्य"}
+    gender_str = gender_map.get((patient_gender or "").lower(), "")
+    village_str = patient_village or ""
+
+    # Map occupation code to Hindi + English label for the prompt
+    occupation_map = {
+        "farmer": "किसान (Farmer)",
+        "daily_wage_worker": "दिहाड़ी मज़दूर (Daily Wage Worker)",
+        "construction_worker": "राजमिस्त्री / निर्माण मज़दूर (Construction Worker)",
+        "homemaker": "गृहिणी (Homemaker)",
+        "shopkeeper": "दुकानदार (Shopkeeper)",
+        "teacher": "शिक्षक (Teacher)",
+        "driver": "वाहन चालक (Driver)",
+        "student": "छात्र (Student)",
+        "retired": "सेवानिवृत्त (Retired)",
+        "other": "",
+    }
+    occupation_str = occupation_map.get(patient_occupation or "", patient_occupation or "")
+
+    conditions_str = ", ".join(conditions) if conditions else "कोई निदान नहीं"
+    medications_str = ", ".join(medications) if medications else "कोई दवाई नहीं"
+    benefits_str = ", ".join(benefits_list) if benefits_list else "कोई नहीं"
+
+    # Build patient context line — only include fields that are known
+    context_parts = []
+    if age_str: context_parts.append(f"Age: {age_str}")
+    if gender_str: context_parts.append(f"Gender: {gender_str}")
+    if village_str: context_parts.append(f"Village/Town: {village_str}")
+    if occupation_str: context_parts.append(f"Occupation: {occupation_str}")
+    patient_context = "\n".join(f"- {p}" for p in context_parts) if context_parts else "- No additional details"
+
+    # Build the analogy instruction based on actual occupation
+    if patient_occupation == "farmer":
+        analogy_instruction = "Use analogies related to FARMING — crops, irrigation, soil, seasons, harvest."
+    elif patient_occupation == "construction_worker":
+        analogy_instruction = "Use analogies related to CONSTRUCTION — bricks, cement, foundations, tools."
+    elif patient_occupation == "daily_wage_worker":
+        analogy_instruction = "Use analogies related to DAILY LABOUR — tools, wages, energy, working hard."
+    elif patient_occupation == "homemaker":
+        analogy_instruction = "Use analogies related to HOUSEHOLD work — cooking, cleaning, maintaining the home."
+    elif patient_occupation == "shopkeeper":
+        analogy_instruction = "Use analogies related to RUNNING A SHOP — stock, balance, accounts, customers."
+    elif patient_occupation == "driver":
+        analogy_instruction = "Use analogies related to DRIVING — engine maintenance, fuel, road, vehicle care."
+    elif patient_occupation == "teacher":
+        analogy_instruction = "Use analogies related to TEACHING — lessons, practice, learning step by step."
+    elif patient_occupation == "student":
+        analogy_instruction = "Use analogies related to STUDYING — exams, preparation, focus, nutrition for brain."
+    else:
+        analogy_instruction = "Use simple, everyday analogies from daily life that any rural person can relate to."
+
+    prompt = f"""You are a warm, compassionate healthcare communication assistant helping ASHA (Accredited Social Health Activist) workers in rural India explain medical prescriptions to patients in simple Hindi.
+
+Patient details:
+- Name: {patient_name}
+{patient_context}
+- Diagnosed conditions: {conditions_str}
+- Prescribed medications: {medications_str}
+- PM-JAY government scheme benefits available: {benefits_str}
+
+Write a voice explanation in HINDI (Devanagari script only) that the ASHA worker will read aloud to this patient. Follow this structure:
+
+1. Warm greeting using the patient's name with respect
+2. For EACH diagnosed condition: explain in 2-3 simple sentences what is happening inside their body. {analogy_instruction} Make the analogy feel natural and relatable — do NOT call the patient poor or use patronising language. Treat them with dignity.
+3. For EACH prescribed medication: explain in 1-2 sentences exactly what it does and how it helps their specific condition. Be specific — do not just say "take it regularly".
+4. Give 3-4 practical daily tips specific to their conditions (food to eat, food to avoid, activities, warning signs to watch for)
+5. If PM-JAY benefits are available, mention them by name, say treatment is FREE at government empanelled hospitals, and tell them to bring their Aadhaar card
+6. End with an encouraging, dignified closing — use a positive analogy from their occupation if known
+
+RULES:
+- Write ONLY in Hindi (Devanagari script)
+- Use warm, respectful, everyday language — as if an elder sibling is speaking
+- Never use words that suggest poverty, helplessness, or inferiority
+- Do NOT use bullet points, numbers, or markdown — write as natural flowing speech
+- 220-300 words total
+- Output only the Hindi text, nothing else."""
+
+    try:
+        body = _json.dumps({
+            "anthropic_version": "bedrock-2023-05-31",
+            "max_tokens": 1024,
+            "messages": [{"role": "user", "content": prompt}],
+        })
+        model_id = os.getenv("BEDROCK_MODEL_ID", "anthropic.claude-3-haiku-20240307-v1:0")
+        response = bedrock_client.invoke_model(
+            modelId=model_id,
+            body=body,
+            contentType="application/json",
+            accept="application/json",
+        )
+        result = _json.loads(response["body"].read())
+        text = result["content"][0]["text"].strip()
+        if text:
+            return text
+    except Exception as e:
+        print(f"⚠️  Bedrock generation failed, using fallback: {e}")
+
+    # ── Fallback: structured template using actual patient data ────────────────
+    parts = [f"नमस्ते, {patient_name} जी।"]
+    parts.append("मैं आपकी सेहत के बारे में कुछ ज़रूरी जानकारी देना चाहता हूं।")
+    if conditions:
+        parts.append(f"आपको {', '.join(conditions)} की समस्या है।")
+        parts.append("डॉक्टर ने आपके लिए दवाइयाँ लिखी हैं। उन्हें नियमित रूप से लें।")
+    if medications:
+        parts.append(f"आपकी दवाइयाँ हैं: {', '.join(medications)}। इन्हें डॉक्टर के निर्देश अनुसार लें।")
+    if benefits_list:
+        parts.append(
+            f"आयुष्मान भारत योजना के तहत आपको {len(benefits_list)} सरकारी सुविधाएं मिल सकती हैं। "
+            "आधार कार्ड लेकर नज़दीकी सूचीबद्ध अस्पताल जाएं। इलाज मुफ़्त होगा।"
+        )
+    parts.append("स्वस्थ रहें और अपनी आशा दीदी से संपर्क करते रहें। धन्यवाद।")
+    return " ".join(parts)
+
+
+
+
 # ── Voice ─────────────────────────────────────────────────────────────────────
 
 @app.post("/voice/generate")
 async def generate_voice(request: dict):
     patient_id = request.get("patientId", "")
-    language = request.get("language", "hindi")
+    language = request.get("language", "hi")
 
     if not voice_service:
         raise HTTPException(status_code=503, detail="Voice service not available")
@@ -423,10 +620,41 @@ async def generate_voice(request: dict):
         raise HTTPException(status_code=404, detail="Case not found")
 
     docs = db.get_documents_for_patient(patient_id)
-    text = (
-        f"आपका मामला संसाधित हो गया है। {len(docs)} दस्तावेज़ अपलोड किए गए।"
-        if language == "hindi"
-        else f"Your case has been processed. {len(docs)} document(s) uploaded."
+    patient_name = case.get("patientName") or patient_id
+
+    # Load patient demographics for personalization
+    patient = db.get_patient(patient_id) or {}
+    patient_age = patient.get("age", 0)
+    patient_gender = patient.get("gender", "")
+    patient_village = patient.get("village") or patient.get("location") or ""
+    patient_occupation = patient.get("occupation", "")
+
+    # Collect conditions, medications, benefits from all documents
+    conditions, medications, benefits_list = [], [], []
+    for doc in docs:
+        entities = doc.get("clinicalEntities", {})
+        for d in entities.get("diagnoses", []):
+            nm = d.get("name", "")
+            if nm and nm not in conditions:
+                conditions.append(nm)
+        for m in entities.get("medications", []):
+            nm = m.get("name", "")
+            if nm and nm not in medications:
+                medications.append(nm)
+        for b in doc.get("benefits", {}).get("directMatches", []):
+            nm = b.get("name") or b.get("packageName", "")
+            if nm and nm not in benefits_list:
+                benefits_list.append(nm)
+
+    text = _generate_hindi_explanation_bedrock(
+        patient_name=patient_name,
+        conditions=conditions,
+        medications=medications,
+        benefits_list=benefits_list,
+        patient_age=patient_age,
+        patient_gender=patient_gender,
+        patient_village=patient_village,
+        patient_occupation=patient_occupation,
     )
 
     audio = voice_service.synthesize_speech(text=text, language=language)
@@ -436,6 +664,7 @@ async def generate_voice(request: dict):
         "audioUrl": audio.audio_url,
         "language": audio.language,
         "duration": audio.duration_seconds,
+        "text": text,
         "message": f"Voice explanation generated in {language}",
     }
 
