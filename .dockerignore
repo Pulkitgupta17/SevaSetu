@@ -1,7 +1,28 @@
 node_modules/
-dashboard/
+dashboard/node_modules/
 infrastructure/
 .git/
+.vscode/
+.idea/
 __pycache__/
+**/__pycache__/
 *.pyc
+*.pyo
+.pytest_cache/
+cdk.out/
+dist/
+dashboard/dist/
+
+# Exclude all .env files to prevent secrets ending up in the image
 .env
+**/.env
+**/.env.*
+
+# Docs/dev files not needed at runtime
+*.md
+docs/
+generated-diagrams/
+local-api-server.js
+start-servers.*
+START_LOCAL.bat
+setup-aws-integration.*

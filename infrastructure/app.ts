@@ -4,6 +4,9 @@ import * as cdk from 'aws-cdk-lib';
 import { DocumentIngestionStack } from './stacks/document-ingestion-stack';
 import { OpenSearchStack } from './stacks/opensearch-stack';
 import { DynamoDBStack } from './stacks/dynamodb-stack';
+import { ECRStack } from './stacks/ecr-stack';
+import { AppRunnerStack } from './stacks/apprunner-stack';
+import { FrontendStack } from './stacks/frontend-stack';
 
 const app = new cdk.App();
 
@@ -17,28 +20,58 @@ if (!['dev', 'staging', 'prod'].includes(environment)) {
 
 const env = {
   account: process.env.CDK_DEFAULT_ACCOUNT,
-  region: process.env.CDK_DEFAULT_REGION || 'ap-south-1', // Mumbai region for India
+  region: process.env.CDK_DEFAULT_REGION || 'us-east-1',
 };
 
-// Create Document Ingestion Stack
+// ── Existing Stacks (data layer) ──────────────────────────────────────────────
+
 new DocumentIngestionStack(app, `SevasetuDocumentIngestionStack-${environment}`, {
   environment: environment as 'dev' | 'staging' | 'prod',
   env,
-  description: `SevaSetu Document Ingestion Service - ${environment} environment`
+  description: `SevaSetu Document Ingestion Service - ${environment} environment`,
 });
 
-// Create DynamoDB Stack (patients, cases, documents tables + audio S3 bucket)
 new DynamoDBStack(app, `SevasetuDynamoDBStack-${environment}`, {
   environment: environment as 'dev' | 'staging' | 'prod',
   env,
-  description: `SevaSetu DynamoDB Tables & Audio Storage - ${environment} environment`
+  description: `SevaSetu DynamoDB Tables & Audio Storage - ${environment} environment`,
 });
 
-// Create OpenSearch Stack for PM-JAY Benefit Registry (optional — keeps mock mode until deployed)
+// OpenSearch — optional, keeping mock mode until explicitly deployed
 new OpenSearchStack(app, `SevasetuOpenSearchStack-${environment}`, {
   environment: environment as 'dev' | 'staging' | 'prod',
   env,
-  description: `SevaSetu OpenSearch Benefit Registry - ${environment} environment`
+  description: `SevaSetu OpenSearch Benefit Registry - ${environment} environment`,
+});
+
+// ── Hosting Stacks (deploy in order: ECR → AppRunner → Frontend) ─────────────
+
+// Step 1: Create ECR repository (deploy first, then push Docker image)
+const ecrStack = new ECRStack(app, `SevasetuECRStack-${environment}`, {
+  environment: environment as 'dev' | 'staging' | 'prod',
+  env,
+  description: `SevaSetu ECR Repository for backend Docker image - ${environment} environment`,
+});
+
+// Step 2: Deploy App Runner service (requires Docker image to be pushed to ECR first)
+const accountId = process.env.CDK_DEFAULT_ACCOUNT || '211443492357';
+const region = process.env.CDK_DEFAULT_REGION || 'us-east-1';
+
+const appRunnerStack = new AppRunnerStack(app, `SevasetuAppRunnerStack-${environment}`, {
+  environment: environment as 'dev' | 'staging' | 'prod',
+  env,
+  description: `SevaSetu Backend API on App Runner - ${environment} environment`,
+  ecrRepositoryUri: `${accountId}.dkr.ecr.${region}.amazonaws.com/sevasetu-backend-${environment}`,
+  opensearchEndpoint: 'https://search-sevasetu-pmjay-dev-3d4i4sbmiz3ehylh64dcw3pqwq.us-east-1.es.amazonaws.com',
+});
+// Ensure ECR repo exists before App Runner tries to pull the image
+appRunnerStack.addDependency(ecrStack);
+
+// Step 3: Deploy frontend hosting (S3 + CloudFront)
+new FrontendStack(app, `SevasetuFrontendStack-${environment}`, {
+  environment: environment as 'dev' | 'staging' | 'prod',
+  env,
+  description: `SevaSetu React Dashboard on S3+CloudFront - ${environment} environment`,
 });
 
 app.synth();
