@@ -2,7 +2,6 @@
 import 'source-map-support/register';
 import * as cdk from 'aws-cdk-lib';
 import { DocumentIngestionStack } from './stacks/document-ingestion-stack';
-import { OpenSearchStack } from './stacks/opensearch-stack';
 import { DynamoDBStack } from './stacks/dynamodb-stack';
 import { ECRStack } from './stacks/ecr-stack';
 import { AppRunnerStack } from './stacks/apprunner-stack';
@@ -37,12 +36,13 @@ new DynamoDBStack(app, `SevasetuDynamoDBStack-${environment}`, {
   description: `SevaSetu DynamoDB Tables & Audio Storage - ${environment} environment`,
 });
 
-// OpenSearch — optional, keeping mock mode until explicitly deployed
-new OpenSearchStack(app, `SevasetuOpenSearchStack-${environment}`, {
-  environment: environment as 'dev' | 'staging' | 'prod',
-  env,
-  description: `SevaSetu OpenSearch Benefit Registry - ${environment} environment`,
-});
+// OpenSearch — NOT deployed (mock mode active, T3 instance incompatible with Multi-AZ standby).
+// To deploy later: fix instance type in opensearch-stack.ts then uncomment.
+// new OpenSearchStack(app, `SevasetuOpenSearchStack-${environment}`, {
+//   environment: environment as 'dev' | 'staging' | 'prod',
+//   env,
+//   description: `SevaSetu OpenSearch Benefit Registry - ${environment} environment`,
+// });
 
 // ── Hosting Stacks (deploy in order: ECR → AppRunner → Frontend) ─────────────
 
