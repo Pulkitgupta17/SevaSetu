@@ -104,16 +104,15 @@ bedrock_client = boto3.client("bedrock-runtime", region_name=REGION)
 # ── FastAPI app ───────────────────────────────────────────────────────────────
 app = FastAPI(title="SevaSetu API", version="1.0.0")
 
-# Allowed CORS origins — read from env var first, then fall back to hardcoded list
+# Allowed CORS origins — read from env var first, then fall back to localhost only
 _cors_env = os.getenv("CORS_ALLOWED_ORIGINS", "")
 _cors_origins: list = [o.strip() for o in _cors_env.split(",") if o.strip()] if _cors_env else []
-# Always include local dev origins and the production CloudFront URL
+# Always include local dev origins
 for _origin in [
     "http://localhost:5173",
     "http://localhost:3000",
     "http://127.0.0.1:5173",
     "http://127.0.0.1:3000",
-    "https://doknb09dw9kjy.cloudfront.net",
 ]:
     if _origin not in _cors_origins:
         _cors_origins.append(_origin)

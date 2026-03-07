@@ -54,15 +54,20 @@ const ecrStack = new ECRStack(app, `SevasetuECRStack-${environment}`, {
 });
 
 // Step 2: Deploy App Runner service (requires Docker image to be pushed to ECR first)
-const accountId = process.env.CDK_DEFAULT_ACCOUNT || '211443492357';
+const accountId = process.env.CDK_DEFAULT_ACCOUNT;
 const region = process.env.CDK_DEFAULT_REGION || 'us-east-1';
+
+if (!accountId) {
+  throw new Error('CDK_DEFAULT_ACCOUNT environment variable must be set. Run: cdk bootstrap');
+}
 
 const appRunnerStack = new AppRunnerStack(app, `SevasetuAppRunnerStack-${environment}`, {
   environment: environment as 'dev' | 'staging' | 'prod',
   env,
   description: `SevaSetu Backend API on App Runner - ${environment} environment`,
   ecrRepositoryUri: `${accountId}.dkr.ecr.${region}.amazonaws.com/sevasetu-backend-${environment}`,
-  opensearchEndpoint: 'https://search-sevasetu-pmjay-dev-3d4i4sbmiz3ehylh64dcw3pqwq.us-east-1.es.amazonaws.com',
+  opensearchEndpoint: process.env.OPENSEARCH_ENDPOINT || '',
+  corsAllowedOrigins: process.env.CORS_ALLOWED_ORIGINS,
 });
 // Ensure ECR repo exists before App Runner tries to pull the image
 appRunnerStack.addDependency(ecrStack);

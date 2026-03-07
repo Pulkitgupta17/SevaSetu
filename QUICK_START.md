@@ -82,10 +82,10 @@ All servers are configured to run in **MOCK MODE** by default. This means:
 - ✅ Mock translations and voice synthesis
 - ✅ All features work without cloud connectivity
 
-**AWS Credentials** are already configured in `.env` files:
+**AWS Credentials** must be configured in `.env` files before use:
+- Copy `.env.example` to `.env` in each service directory
+- Fill in your AWS credentials (see AWS IAM console)
 - Region: us-east-1
-- Access Key: AKIATCOYDUYC7QBKUOGQ
-- Secret Key: (configured)
 
 To use **real AWS services**, edit `.env` files and set:
 ```
