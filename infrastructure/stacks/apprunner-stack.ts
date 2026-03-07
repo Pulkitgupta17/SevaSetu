@@ -128,6 +128,7 @@ export class AppRunnerStack extends cdk.Stack {
       { name: 'S3_DOCUMENTS_BUCKET', value: 'sevasetu-documents-dev-211443492357' },
       { name: 'S3_AUDIO_BUCKET', value: 'sevasetu-audio-dev' },
       { name: 'BEDROCK_MODEL_ID', value: 'anthropic.claude-3-haiku-20240307-v1:0' },
+      { name: 'CORS_ALLOWED_ORIGINS', value: 'https://doknb09dw9kjy.cloudfront.net,http://localhost:3000,http://localhost:5173' },
     ];
 
     if (props.opensearchEndpoint) {

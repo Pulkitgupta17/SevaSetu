@@ -89,10 +89,16 @@ echo.
 
 REM ── 7. Get App Runner URL ─────────────────────────────────────────────────────
 echo [7/9] Retrieving App Runner URL...
-for /f "delims=" %%u in ('aws cloudformation describe-stacks --stack-name SevasetuAppRunnerStack-!ENV! --query "Stacks[0].Outputs[?OutputKey==''ServiceUrl''].OutputValue" --output text 2^>^&1') do set BACKEND_URL=%%u
+aws cloudformation describe-stacks --stack-name SevasetuAppRunnerStack-!ENV! --query "Stacks[0].Outputs[?OutputKey=='ServiceUrl'].OutputValue" --output text > "%TEMP%\sevasetu_backend_url.txt" 2>nul
+set /p BACKEND_URL=<"%TEMP%\sevasetu_backend_url.txt"
+del "%TEMP%\sevasetu_backend_url.txt" 2>nul
 
 if "!BACKEND_URL!"=="" (
     echo [WARN] Could not auto-detect App Runner URL. Check AWS Console ^> App Runner for the URL.
+    set BACKEND_URL=https://REPLACE_WITH_APP_RUNNER_URL
+)
+if "!BACKEND_URL!"=="None" (
+    echo [WARN] App Runner URL not yet available. Check AWS Console ^> App Runner for the URL.
     set BACKEND_URL=https://REPLACE_WITH_APP_RUNNER_URL
 )
 echo     Backend URL: !BACKEND_URL!
@@ -117,13 +123,19 @@ call npx cdk deploy SevasetuFrontendStack-!ENV! --context environment=!ENV! --re
 if errorlevel 1 (echo [ERROR] Frontend stack deployment failed && exit /b 1)
 
 REM Get S3 bucket name
-for /f "delims=" %%b in ('aws cloudformation describe-stacks --stack-name SevasetuFrontendStack-!ENV! --query "Stacks[0].Outputs[?OutputKey==''FrontendBucketName''].OutputValue" --output text 2^>^&1') do set S3_BUCKET=%%b
+aws cloudformation describe-stacks --stack-name SevasetuFrontendStack-!ENV! --query "Stacks[0].Outputs[?OutputKey=='FrontendBucketName'].OutputValue" --output text > "%TEMP%\sevasetu_bucket.txt" 2>nul
+set /p S3_BUCKET=<"%TEMP%\sevasetu_bucket.txt"
+del "%TEMP%\sevasetu_bucket.txt" 2>nul
 
 REM Get CloudFront distribution ID
-for /f "delims=" %%d in ('aws cloudformation describe-stacks --stack-name SevasetuFrontendStack-!ENV! --query "Stacks[0].Outputs[?OutputKey==''DistributionId''].OutputValue" --output text 2^>^&1') do set CF_DIST_ID=%%d
+aws cloudformation describe-stacks --stack-name SevasetuFrontendStack-!ENV! --query "Stacks[0].Outputs[?OutputKey=='DistributionId'].OutputValue" --output text > "%TEMP%\sevasetu_cf_id.txt" 2>nul
+set /p CF_DIST_ID=<"%TEMP%\sevasetu_cf_id.txt"
+del "%TEMP%\sevasetu_cf_id.txt" 2>nul
 
 REM Get CloudFront URL
-for /f "delims=" %%u in ('aws cloudformation describe-stacks --stack-name SevasetuFrontendStack-!ENV! --query "Stacks[0].Outputs[?OutputKey==''CloudFrontUrl''].OutputValue" --output text 2^>^&1') do set FRONTEND_URL=%%u
+aws cloudformation describe-stacks --stack-name SevasetuFrontendStack-!ENV! --query "Stacks[0].Outputs[?OutputKey=='CloudFrontUrl'].OutputValue" --output text > "%TEMP%\sevasetu_cf_url.txt" 2>nul
+set /p FRONTEND_URL=<"%TEMP%\sevasetu_cf_url.txt"
+del "%TEMP%\sevasetu_cf_url.txt" 2>nul
 
 if not "!S3_BUCKET!"=="" (
     echo     Uploading to S3 bucket: !S3_BUCKET!

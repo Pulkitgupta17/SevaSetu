@@ -12,7 +12,9 @@ set ENV=dev
 
 REM Get App Runner URL (backend must already be deployed)
 echo Fetching backend URL...
-for /f "delims=" %%u in ('aws cloudformation describe-stacks --stack-name SevasetuAppRunnerStack-!ENV! --query "Stacks[0].Outputs[?OutputKey==''ServiceUrl''].OutputValue" --output text 2^>^&1') do set BACKEND_URL=%%u
+aws cloudformation describe-stacks --stack-name SevasetuAppRunnerStack-!ENV! --query "Stacks[0].Outputs[?OutputKey=='ServiceUrl'].OutputValue" --output text > "%TEMP%\sevasetu_backend_url.txt" 2>nul
+set /p BACKEND_URL=<"%TEMP%\sevasetu_backend_url.txt"
+del "%TEMP%\sevasetu_backend_url.txt" 2>nul
 
 if "!BACKEND_URL!"=="" (
     echo [ERROR] App Runner stack not found. Run deploy.bat first.
@@ -25,17 +27,25 @@ echo.
 echo Building frontend...
 cd /d "%~dp0dashboard"
 set VITE_API_BASE_URL=!BACKEND_URL!
-npm run build
+call npm run build
 if errorlevel 1 (echo [ERROR] Build failed && exit /b 1)
 cd /d "%~dp0"
 
 REM Get S3 bucket + CF distribution
-for /f "delims=" %%b in ('aws cloudformation describe-stacks --stack-name SevasetuFrontendStack-!ENV! --query "Stacks[0].Outputs[?OutputKey==''FrontendBucketName''].OutputValue" --output text 2^>^&1') do set S3_BUCKET=%%b
-for /f "delims=" %%d in ('aws cloudformation describe-stacks --stack-name SevasetuFrontendStack-!ENV! --query "Stacks[0].Outputs[?OutputKey==''DistributionId''].OutputValue" --output text 2^>^&1') do set CF_DIST_ID=%%d
-for /f "delims=" %%u in ('aws cloudformation describe-stacks --stack-name SevasetuFrontendStack-!ENV! --query "Stacks[0].Outputs[?OutputKey==''CloudFrontUrl''].OutputValue" --output text 2^>^&1') do set FRONTEND_URL=%%u
+aws cloudformation describe-stacks --stack-name SevasetuFrontendStack-!ENV! --query "Stacks[0].Outputs[?OutputKey=='FrontendBucketName'].OutputValue" --output text > "%TEMP%\sevasetu_bucket.txt" 2>nul
+set /p S3_BUCKET=<"%TEMP%\sevasetu_bucket.txt"
+del "%TEMP%\sevasetu_bucket.txt" 2>nul
+
+aws cloudformation describe-stacks --stack-name SevasetuFrontendStack-!ENV! --query "Stacks[0].Outputs[?OutputKey=='DistributionId'].OutputValue" --output text > "%TEMP%\sevasetu_cf_id.txt" 2>nul
+set /p CF_DIST_ID=<"%TEMP%\sevasetu_cf_id.txt"
+del "%TEMP%\sevasetu_cf_id.txt" 2>nul
+
+aws cloudformation describe-stacks --stack-name SevasetuFrontendStack-!ENV! --query "Stacks[0].Outputs[?OutputKey=='CloudFrontUrl'].OutputValue" --output text > "%TEMP%\sevasetu_cf_url.txt" 2>nul
+set /p FRONTEND_URL=<"%TEMP%\sevasetu_cf_url.txt"
+del "%TEMP%\sevasetu_cf_url.txt" 2>nul
 
 echo Uploading to S3: !S3_BUCKET!
-aws s3 sync dashboard/dist s3://!S3_BUCKET! --delete --quiet
+aws s3 sync dashboard/dist s3://!S3_BUCKET! --delete
 
 echo Invalidating CloudFront cache...
 aws cloudfront create-invalidation --distribution-id !CF_DIST_ID! --paths "/*" > nul
