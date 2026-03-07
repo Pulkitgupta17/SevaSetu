@@ -167,12 +167,19 @@ class OpenSearchService:
 
     def _scan_all(self) -> List[dict]:
         """Scan the entire benefits table and return deserialized items."""
-        response = self.table.scan()
-        items = [_deser(i) for i in response.get("Items", [])]
-        while "LastEvaluatedKey" in response:
-            response = self.table.scan(ExclusiveStartKey=response["LastEvaluatedKey"])
-            items.extend(_deser(i) for i in response.get("Items", []))
-        return items
+        try:
+            response = self.table.scan()
+            items = [_deser(i) for i in response.get("Items", [])]
+            while "LastEvaluatedKey" in response:
+                response = self.table.scan(ExclusiveStartKey=response["LastEvaluatedKey"])
+                items.extend(_deser(i) for i in response.get("Items", []))
+            return items
+        except Exception as e:
+            logger.warning(
+                f"Benefits table scan failed (table may not exist or be inaccessible): {e}. "
+                "Returning empty benefits list."
+            )
+            return []
 
     def _item_to_benefit(self, item: dict) -> Benefit:
         """Convert a DynamoDB item dict to a Benefit model."""

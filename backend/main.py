@@ -104,14 +104,19 @@ bedrock_client = boto3.client("bedrock-runtime", region_name=REGION)
 # ── FastAPI app ───────────────────────────────────────────────────────────────
 app = FastAPI(title="SevaSetu API", version="1.0.0")
 
-# Allowed CORS origins — localhost for dev, CloudFront for production
-_cors_origins = [
+# Allowed CORS origins — read from env var first, then fall back to hardcoded list
+_cors_env = os.getenv("CORS_ALLOWED_ORIGINS", "")
+_cors_origins: list = [o.strip() for o in _cors_env.split(",") if o.strip()] if _cors_env else []
+# Always include local dev origins and the production CloudFront URL
+for _origin in [
     "http://localhost:5173",
     "http://localhost:3000",
     "http://127.0.0.1:5173",
     "http://127.0.0.1:3000",
     "https://doknb09dw9kjy.cloudfront.net",
-]
+]:
+    if _origin not in _cors_origins:
+        _cors_origins.append(_origin)
 
 app.add_middleware(
     CORSMiddleware,
@@ -248,8 +253,12 @@ async def _upload_to_s3(file_bytes: bytes, document_id: str, filename: str) -> s
     if not S3_DOCUMENTS_BUCKET:
         return ""
     key = f"uploads/{document_id}/{filename}"
-    s3_client.put_object(Bucket=S3_DOCUMENTS_BUCKET, Key=key, Body=file_bytes)
-    return f"s3://{S3_DOCUMENTS_BUCKET}/{key}"
+    try:
+        s3_client.put_object(Bucket=S3_DOCUMENTS_BUCKET, Key=key, Body=file_bytes)
+        return f"s3://{S3_DOCUMENTS_BUCKET}/{key}"
+    except Exception as e:
+        print(f"⚠️  S3 upload skipped (bucket may not exist yet): {e}")
+        return ""
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────

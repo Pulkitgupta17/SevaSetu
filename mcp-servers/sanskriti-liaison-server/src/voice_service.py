@@ -76,8 +76,20 @@ class VoiceService:
                 synthesis_params["Text"] = ssml_text
                 synthesis_params["TextType"] = "ssml"
             
-            # Synthesize speech
-            response = self.polly_client.synthesize_speech(**synthesis_params)
+            # Synthesize speech — try neural engine first, fall back to standard
+            try:
+                response = self.polly_client.synthesize_speech(**synthesis_params)
+            except ClientError as polly_err:
+                err_code = polly_err.response["Error"]["Code"]
+                if err_code in ("EngineNotSupportedException", "InvalidSsmlException"):
+                    logger.warning(f"Neural engine failed ({err_code}), retrying with standard engine")
+                    synthesis_params["Engine"] = "standard"
+                    # Standard engine doesn't support SSML prosody on all voices; strip SSML
+                    synthesis_params["Text"] = text
+                    synthesis_params.pop("TextType", None)
+                    response = self.polly_client.synthesize_speech(**synthesis_params)
+                else:
+                    raise
             
             # Read audio stream
             audio_bytes = response["AudioStream"].read()

@@ -26,6 +26,7 @@ def load_env():
 load_env()
 
 REGION = os.getenv("AWS_REGION", "us-east-1")
+ACCOUNT_ID = os.getenv("AWS_ACCOUNT_ID", "")
 PATIENTS_TABLE = os.getenv("DYNAMODB_PATIENTS_TABLE", "sevasetu-patients")
 CASES_TABLE = os.getenv("DYNAMODB_CASES_TABLE", "sevasetu-cases")
 DOCUMENTS_TABLE = os.getenv("DYNAMODB_DOCUMENTS_TABLE", "sevasetu-documents")
@@ -162,6 +163,13 @@ def main():
 
     print("\n🪣 S3 Buckets:")
     create_s3_bucket_if_not_exists(AUDIO_BUCKET)
+
+    # Create documents bucket (used by the backend to store uploaded medical documents)
+    docs_bucket = os.getenv("S3_DOCUMENTS_BUCKET", "")
+    if not docs_bucket and ACCOUNT_ID:
+        docs_bucket = f"sevasetu-documents-dev-{ACCOUNT_ID}"
+    if docs_bucket:
+        create_s3_bucket_if_not_exists(docs_bucket)
 
     # Seed PM-JAY benefits if the table is empty
     print("\n🌱 PM-JAY Benefits:")

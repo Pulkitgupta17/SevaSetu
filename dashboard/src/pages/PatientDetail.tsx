@@ -154,7 +154,7 @@ export function PatientDetail() {
                   ref={audioRef}
                   controls
                   src={voiceUrl}
-                  style={{ flex: 1, height: '2rem', minWidth: 0, filter: 'invert(1) hue-rotate(180deg)' }}
+                  style={{ flex: 1, minWidth: 0, filter: 'invert(1) hue-rotate(180deg)' }}
                   onEnded={() => {}}
                 />
                 {voiceText && (

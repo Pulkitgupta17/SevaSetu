@@ -124,8 +124,14 @@ class DynamoDBService:
         return _deserialize(item) if item else None
 
     def get_documents_for_patient(self, patient_id: str) -> List[Dict]:
-        resp = self.documents_table.query(
-            IndexName="patientId-index",
-            KeyConditionExpression=Key("patientId").eq(patient_id),
-        )
+        try:
+            resp = self.documents_table.query(
+                IndexName="patientId-index",
+                KeyConditionExpression=Key("patientId").eq(patient_id),
+            )
+        except Exception:
+            # Fallback: full table scan if the GSI doesn't exist yet
+            resp = self.documents_table.scan(
+                FilterExpression=Attr("patientId").eq(patient_id)
+            )
         return [_deserialize(i) for i in resp.get("Items", [])]

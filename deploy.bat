@@ -45,20 +45,25 @@ echo     CDK build OK
 echo.
 
 REM ── 3. Bootstrap CDK (safe to re-run) ────────────────────────────────────────
-echo [3/9] Bootstrapping CDK (one-time setup)...
+echo [3/10] Bootstrapping CDK (one-time setup)...
 call npx cdk bootstrap aws://!AWS_ACCOUNT!/!AWS_REGION! --context environment=!ENV! 2>&1
 echo     CDK bootstrap complete
 echo.
 
+REM ── 3b. Create / verify AWS resources (DynamoDB tables + S3 buckets) ──────────
+echo [3b/10] Setting up DynamoDB tables and S3 buckets...
+where python >nul 2>&1 && (set AWS_ACCOUNT_ID=!AWS_ACCOUNT! && set S3_DOCUMENTS_BUCKET=sevasetu-documents-dev-!AWS_ACCOUNT! && python backend\setup_resources.py) || (echo [WARN] Python not found — skipping resource setup. Run: python backend\setup_resources.py manually)
+echo.
+
 REM ── 4. Deploy ECR stack (creates Docker image repository) ─────────────────────
-echo [4/9] Deploying ECR repository stack...
+echo [4/10] Deploying ECR repository stack...
 call npx cdk deploy SevasetuECRStack-!ENV! --context environment=!ENV! --require-approval never
 if errorlevel 1 (echo [ERROR] ECR stack deployment failed && exit /b 1)
 echo     ECR repository created
 echo.
 
 REM ── 5. Build and push Docker image ────────────────────────────────────────────
-echo [5/9] Building and pushing Docker image...
+echo [5/10] Building and pushing Docker image...
 echo     ECR URI: !ECR_URI!
 
 REM Login to ECR
@@ -80,7 +85,7 @@ echo     Docker image pushed to ECR
 echo.
 
 REM ── 6. Deploy App Runner stack ────────────────────────────────────────────────
-echo [6/9] Deploying App Runner backend service...
+echo [6/10] Deploying App Runner backend service...
 set CDK_DEFAULT_ACCOUNT=!AWS_ACCOUNT!
 set CDK_DEFAULT_REGION=!AWS_REGION!
 call npx cdk deploy SevasetuAppRunnerStack-!ENV! --context environment=!ENV! --require-approval never
@@ -88,7 +93,7 @@ if errorlevel 1 (echo [ERROR] App Runner stack deployment failed && exit /b 1)
 echo.
 
 REM ── 7. Get App Runner URL ─────────────────────────────────────────────────────
-echo [7/9] Retrieving App Runner URL...
+echo [7/10] Retrieving App Runner URL...
 aws cloudformation describe-stacks --stack-name SevasetuAppRunnerStack-!ENV! --query "Stacks[0].Outputs[?OutputKey=='ServiceUrl'].OutputValue" --output text > "%TEMP%\sevasetu_backend_url.txt" 2>nul
 set /p BACKEND_URL=<"%TEMP%\sevasetu_backend_url.txt"
 del "%TEMP%\sevasetu_backend_url.txt" 2>nul
@@ -105,7 +110,7 @@ echo     Backend URL: !BACKEND_URL!
 echo.
 
 REM ── 8. Build React frontend ───────────────────────────────────────────────────
-echo [8/9] Building React frontend...
+echo [8/10] Building React frontend...
 cd /d "%~dp0dashboard"
 echo     Installing dependencies...
 call npm install --no-audit --no-fund
@@ -118,7 +123,7 @@ cd /d "%~dp0"
 echo.
 
 REM ── 9. Deploy Frontend Stack + upload to S3 ───────────────────────────────────
-echo [9/9] Deploying frontend to S3 + CloudFront...
+echo [9/10] Deploying frontend to S3 + CloudFront...
 call npx cdk deploy SevasetuFrontendStack-!ENV! --context environment=!ENV! --require-approval never
 if errorlevel 1 (echo [ERROR] Frontend stack deployment failed && exit /b 1)
 
