@@ -165,9 +165,8 @@ export class AppRunnerStack extends cdk.Stack {
       },
     });
 
-    // Ensure roles exist before the service tries to reference them
-    service.addDependency(accessRole.node.defaultChild as cdk.CfnResource);
-    service.addDependency(instanceRole.node.defaultChild as cdk.CfnResource);
+    // Roles are referenced by ARN, so CloudFormation automatically orders them first.
+    // No manual addDependency needed.
 
     this.serviceUrl = new cdk.CfnOutput(this, 'ServiceUrl', {
       value: `https://${service.attrServiceUrl}`,
