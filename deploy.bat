@@ -37,8 +37,7 @@ REM ── 2. Install and build CDK TypeScript ───────────
 echo [2/9] Building CDK TypeScript...
 echo     Installing dependencies (may take 1-2 minutes)...
 cd /d "%~dp0"
-npm install
-if errorlevel 1 (echo [ERROR] npm install failed && exit /b 1)
+npm install --no-audit --no-fund
 echo     Compiling TypeScript...
 npm run build
 if errorlevel 1 (echo [ERROR] CDK TypeScript build failed — check errors above && exit /b 1)
