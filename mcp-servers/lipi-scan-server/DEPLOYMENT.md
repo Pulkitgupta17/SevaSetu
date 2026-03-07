@@ -43,8 +43,8 @@ pip install -r requirements.txt
 cp .env.example .env
 
 # Edit .env with your AWS credentials
-# AWS_ACCESS_KEY_ID=your_key
-# AWS_SECRET_ACCESS_KEY=your_secret
+# AWS_ACCESS_KEY_ID=<YOUR_AWS_ACCESS_KEY_ID>
+# AWS_SECRET_ACCESS_KEY=<YOUR_AWS_SECRET_ACCESS_KEY>
 # AWS_REGION=us-east-1
 ```
 
@@ -99,8 +99,8 @@ docker-compose down
 docker run -d \
   --name lipi-scan-server \
   -p 8000:8000 \
-  -e AWS_ACCESS_KEY_ID=your_key \
-  -e AWS_SECRET_ACCESS_KEY=your_secret \
+  -e AWS_ACCESS_KEY_ID=<YOUR_AWS_ACCESS_KEY_ID> \
+  -e AWS_SECRET_ACCESS_KEY=<YOUR_AWS_SECRET_ACCESS_KEY> \
   -e AWS_REGION=us-east-1 \
   lipi-scan-server:latest
 ```

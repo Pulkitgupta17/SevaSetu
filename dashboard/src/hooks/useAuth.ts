@@ -22,8 +22,10 @@ export const useAuth = create<AuthState>()(
       isAuthenticated: false,
 
       login: async (username: string, password: string) => {
-        // Demo authentication - replace with real API call
-        if (username === 'demo' && password === 'demo123') {
+        // Demo authentication - replace with real API call for production
+        const validUser = import.meta.env.VITE_DEMO_USERNAME;
+        const validPass = import.meta.env.VITE_DEMO_PASSWORD;
+        if (username === validUser && password === validPass) {
           const user: User = {
             id: 'demo-user-1',
             name: 'Demo ASHA Worker',

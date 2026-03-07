@@ -56,25 +56,25 @@ npm install
 `mcp-servers/lipi-scan-server/.env`:
 ```env
 AWS_REGION=us-east-1
-AWS_ACCESS_KEY_ID=your_key
-AWS_SECRET_ACCESS_KEY=your_secret
+AWS_ACCESS_KEY_ID=<YOUR_AWS_ACCESS_KEY_ID>
+AWS_SECRET_ACCESS_KEY=<YOUR_AWS_SECRET_ACCESS_KEY>
 ```
 
 `mcp-servers/sarthi-registry-server/.env`:
 ```env
 AWS_REGION=us-east-1
-AWS_ACCESS_KEY_ID=your_key
-AWS_SECRET_ACCESS_KEY=your_secret
-OPENSEARCH_ENDPOINT=your_endpoint
+AWS_ACCESS_KEY_ID=<YOUR_AWS_ACCESS_KEY_ID>
+AWS_SECRET_ACCESS_KEY=<YOUR_AWS_SECRET_ACCESS_KEY>
+OPENSEARCH_ENDPOINT=<YOUR_OPENSEARCH_ENDPOINT>
 OPENSEARCH_USERNAME=admin
-OPENSEARCH_PASSWORD=your_password
+OPENSEARCH_PASSWORD=<YOUR_OPENSEARCH_PASSWORD>
 ```
 
 `mcp-servers/sanskriti-liaison-server/.env`:
 ```env
 AWS_REGION=us-east-1
-AWS_ACCESS_KEY_ID=your_key
-AWS_SECRET_ACCESS_KEY=your_secret
+AWS_ACCESS_KEY_ID=<YOUR_AWS_ACCESS_KEY_ID>
+AWS_SECRET_ACCESS_KEY=<YOUR_AWS_SECRET_ACCESS_KEY>
 ```
 
 `dashboard/.env`:
@@ -298,8 +298,8 @@ kill -9 <PID>
 aws configure
 
 # Or set environment variables
-export AWS_ACCESS_KEY_ID=your_key
-export AWS_SECRET_ACCESS_KEY=your_secret
+export AWS_ACCESS_KEY_ID=<YOUR_AWS_ACCESS_KEY_ID>
+export AWS_SECRET_ACCESS_KEY=<YOUR_AWS_SECRET_ACCESS_KEY>
 export AWS_REGION=us-east-1
 ```
 

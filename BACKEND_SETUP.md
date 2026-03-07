@@ -112,8 +112,8 @@ Edit `backend/.env`:
 ```bash
 # AWS Configuration
 AWS_REGION=us-east-1
-AWS_ACCESS_KEY_ID=your_key
-AWS_SECRET_ACCESS_KEY=your_secret
+AWS_ACCESS_KEY_ID=<YOUR_AWS_ACCESS_KEY_ID>
+AWS_SECRET_ACCESS_KEY=<YOUR_AWS_SECRET_ACCESS_KEY>
 
 # Server Configuration
 PORT=8000
@@ -147,8 +147,8 @@ python main.py
 
 Set environment variables:
 ```powershell
-$env:AWS_ACCESS_KEY_ID="your_key"
-$env:AWS_SECRET_ACCESS_KEY="your_secret"
+$env:AWS_ACCESS_KEY_ID="<YOUR_AWS_ACCESS_KEY_ID>"
+$env:AWS_SECRET_ACCESS_KEY="<YOUR_AWS_SECRET_ACCESS_KEY>"
 $env:AWS_REGION="us-east-1"
 ```
 

@@ -88,8 +88,8 @@ Update `.env` files in each MCP server:
 ```bash
 MOCK_MODE=false
 AWS_REGION=us-east-1
-AWS_ACCESS_KEY_ID=your_key
-AWS_SECRET_ACCESS_KEY=your_secret
+AWS_ACCESS_KEY_ID=<YOUR_AWS_ACCESS_KEY_ID>
+AWS_SECRET_ACCESS_KEY=<YOUR_AWS_SECRET_ACCESS_KEY>
 ```
 
 **mcp-servers/sanskriti-liaison-server/.env**:
@@ -102,7 +102,7 @@ BEDROCK_MODEL_ID=anthropic.claude-3-sonnet-20240229-v1:0
 **mcp-servers/sarthi-registry-server/.env**:
 ```bash
 MOCK_MODE=false
-OPENSEARCH_ENDPOINT=your-endpoint.us-east-1.es.amazonaws.com
+OPENSEARCH_ENDPOINT=<YOUR_OPENSEARCH_ENDPOINT>
 ```
 
 ### 6. Load PM-JAY Benefit Data

@@ -91,7 +91,7 @@ npx cdk deploy SevasetuOpenSearchStack-dev --require-approval never
 Then update `mcp-servers/sarthi-registry-server/.env`:
 ```bash
 MOCK_MODE=false
-OPENSEARCH_ENDPOINT=<your-endpoint>
+OPENSEARCH_ENDPOINT=<YOUR_OPENSEARCH_ENDPOINT>
 ```
 
 ## Troubleshooting

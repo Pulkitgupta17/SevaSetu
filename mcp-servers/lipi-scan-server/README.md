@@ -51,8 +51,8 @@ The Lipi-Scan Scribe is a Model Context Protocol (MCP) server that provides:
 pip install -r requirements.txt
 
 # Set AWS credentials
-export AWS_ACCESS_KEY_ID=your_key
-export AWS_SECRET_ACCESS_KEY=your_secret
+export AWS_ACCESS_KEY_ID=<YOUR_AWS_ACCESS_KEY_ID>
+export AWS_SECRET_ACCESS_KEY=<YOUR_AWS_SECRET_ACCESS_KEY>
 export AWS_REGION=us-east-1
 
 # Run the server
@@ -67,8 +67,8 @@ docker build --platform linux/arm64 -t lipi-scan-server:latest .
 
 # Run container
 docker run -p 8000:8000 \
-  -e AWS_ACCESS_KEY_ID=your_key \
-  -e AWS_SECRET_ACCESS_KEY=your_secret \
+  -e AWS_ACCESS_KEY_ID=<YOUR_AWS_ACCESS_KEY_ID> \
+  -e AWS_SECRET_ACCESS_KEY=<YOUR_AWS_SECRET_ACCESS_KEY> \
   -e AWS_REGION=us-east-1 \
   lipi-scan-server:latest
 ```

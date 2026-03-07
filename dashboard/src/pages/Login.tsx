@@ -117,8 +117,7 @@ export function Login() {
         <div className="mt-8 p-4 rounded-xl" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
           <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'rgba(255,255,255,0.3)' }}>Demo Access</p>
           <div className="flex gap-6 text-xs" style={{ color: 'rgba(255,255,255,0.45)' }}>
-            <span>Username: <strong className="text-white">demo</strong></span>
-            <span>Password: <strong className="text-white">demo123</strong></span>
+            <span>Use credentials from your <strong className="text-white">.env</strong> file</span>
           </div>
         </div>
 

@@ -26,8 +26,8 @@ Update the `.env` files in each MCP server with your AWS credentials:
 
 ```bash
 AWS_REGION=us-east-1  # or your preferred region
-AWS_ACCESS_KEY_ID=your_access_key_here
-AWS_SECRET_ACCESS_KEY=your_secret_key_here
+AWS_ACCESS_KEY_ID=<YOUR_AWS_ACCESS_KEY_ID>
+AWS_SECRET_ACCESS_KEY=<YOUR_AWS_SECRET_ACCESS_KEY>
 ```
 
 **Security Note**: For production, use IAM roles instead of hardcoded credentials.
@@ -81,7 +81,7 @@ aws cloudformation describe-stacks \
 Update `mcp-servers/sarthi-registry-server/.env`:
 
 ```bash
-OPENSEARCH_ENDPOINT=your-actual-endpoint.us-east-1.es.amazonaws.com
+OPENSEARCH_ENDPOINT=<YOUR_OPENSEARCH_ENDPOINT>
 ```
 
 ## Step 3: Enable AWS Services
@@ -157,7 +157,7 @@ POLLY_VOICE_ID_HINDI=Kajal
 
 **sarthi-registry-server/.env**:
 ```bash
-OPENSEARCH_ENDPOINT=your-endpoint.us-east-1.es.amazonaws.com
+OPENSEARCH_ENDPOINT=<YOUR_OPENSEARCH_ENDPOINT>
 OPENSEARCH_INDEX=pmjay-benefits
 ```
 

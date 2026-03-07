@@ -171,9 +171,9 @@ cd dashboard && npm test
 **For Production (AWS):**
 ```env
 AWS_REGION=us-east-1
-AWS_ACCESS_KEY_ID=your_key
-AWS_SECRET_ACCESS_KEY=your_secret
-OPENSEARCH_ENDPOINT=your_endpoint
+AWS_ACCESS_KEY_ID=<YOUR_AWS_ACCESS_KEY_ID>
+AWS_SECRET_ACCESS_KEY=<YOUR_AWS_SECRET_ACCESS_KEY>
+OPENSEARCH_ENDPOINT=<YOUR_OPENSEARCH_ENDPOINT>
 ```
 
 **For Development (Mock):**

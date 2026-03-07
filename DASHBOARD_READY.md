@@ -8,9 +8,9 @@ Your SevaSetu dashboard is now accessible at:
 
 ## Login Credentials
 
-Use these demo credentials to login:
-- **Username:** demo
-- **Password:** demo123
+Set your demo credentials in `dashboard/.env` (copy from `dashboard/.env.example`):
+- **Username:** configured in `VITE_DEMO_USERNAME`
+- **Password:** configured in `VITE_DEMO_PASSWORD`
 
 ## What's Working
 
@@ -35,7 +35,7 @@ Use these demo credentials to login:
 ## Next Steps
 
 1. Open your browser and go to http://localhost:3000/
-2. Login with demo/demo123
+2. Login with credentials from your `dashboard/.env` file
 3. The dashboard will show an empty state (no patients yet)
 4. Click "Upload Document" to add a new patient case
 5. Enter ABHA ID and upload a medical document

@@ -65,7 +65,7 @@ Edit these files and set `MOCK_MODE=false`:
 
 In `mcp-servers/sarthi-registry-server/.env`, also update:
 ```bash
-OPENSEARCH_ENDPOINT=your-endpoint-from-step-3
+OPENSEARCH_ENDPOINT=<YOUR_OPENSEARCH_ENDPOINT>
 ```
 
 ### Step 5: Load Data & Test (2 minutes)
