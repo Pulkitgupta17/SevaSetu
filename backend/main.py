@@ -208,6 +208,17 @@ def _build_case_response(case: dict) -> dict:
     raw_docs = db.get_documents_for_patient(patient_id)
     documents = [_doc_to_frontend(d) for d in raw_docs]
 
+    # Aggregate conditions from all documents into the patient object so the card displays them
+    aggregated_conditions = list(patient.get("conditions") or [])
+    seen_cond = {c.lower() for c in aggregated_conditions}
+    for doc in raw_docs:
+        for d in doc.get("clinicalEntities", {}).get("diagnoses", []):
+            nm = (d.get("name") or "").strip()
+            if nm and nm.lower() not in seen_cond:
+                seen_cond.add(nm.lower())
+                aggregated_conditions.append(nm)
+    patient["conditions"] = aggregated_conditions
+
     # Aggregate benefits from all documents
     matched_benefits = []
     seen_ids: set = set()
@@ -388,6 +399,10 @@ async def upload_document(
                     {"name": p.name, "confidence": p.confidence}
                     for p in clinical_entities.procedures
                 ],
+                "dosages": [
+                    {"medication": d.medication, "amount": d.amount, "frequency": d.frequency, "confidence": d.confidence}
+                    for d in clinical_entities.dosages
+                ],
             },
             "benefits": {
                 "directMatches": direct_matched,
@@ -481,6 +496,7 @@ def _generate_hindi_explanation_bedrock(
     patient_gender: str = "",
     patient_village: str = "",
     patient_occupation: str = "",
+    dosages: dict = None,
 ) -> str:
     """
     Use Amazon Bedrock (Claude) to dynamically generate a personalized,
@@ -509,7 +525,18 @@ def _generate_hindi_explanation_bedrock(
     occupation_str = occupation_map.get(patient_occupation or "", patient_occupation or "")
 
     conditions_str = ", ".join(conditions) if conditions else "कोई निदान नहीं"
-    medications_str = ", ".join(medications) if medications else "कोई दवाई नहीं"
+
+    # Build medications string — include dosage if available
+    dosages = dosages or {}
+    if medications:
+        med_parts = []
+        for med in medications:
+            dosage_info = dosages.get(med.lower(), "")
+            med_parts.append(f"{med} ({dosage_info})" if dosage_info else med)
+        medications_str = ", ".join(med_parts)
+    else:
+        medications_str = "कोई दवाई नहीं"
+
     benefits_str = ", ".join(benefits_list) if benefits_list else "कोई नहीं"
 
     # Build patient context line — only include fields that are known
@@ -538,7 +565,7 @@ def _generate_hindi_explanation_bedrock(
     elif patient_occupation == "student":
         analogy_instruction = "Use analogies related to STUDYING — exams, preparation, focus, nutrition for brain."
     else:
-        analogy_instruction = "Use simple, everyday analogies from daily life that any rural person can relate to."
+        analogy_instruction = "Use simple, clear analogies that anyone can understand — such as comparing the body to a machine that needs the right fuel, or water pipes that need to stay clean, or a garden that needs proper care."
 
     prompt = f"""You are a warm, compassionate healthcare communication assistant helping ASHA (Accredited Social Health Activist) workers in rural India explain medical prescriptions to patients in simple Hindi.
 
@@ -551,18 +578,20 @@ Patient details:
 
 Write a voice explanation in HINDI (Devanagari script only) that the ASHA worker will read aloud to this patient. Follow this structure:
 
-1. Warm greeting using the patient's name with respect
-2. For EACH diagnosed condition: explain in 2-3 simple sentences what is happening inside their body. {analogy_instruction} Make the analogy feel natural and relatable — do NOT call the patient poor or use patronising language. Treat them with dignity.
-3. For EACH prescribed medication: explain in 1-2 sentences exactly what it does and how it helps their specific condition. Be specific — do not just say "take it regularly".
-4. Give 3-4 practical daily tips specific to their conditions (food to eat, food to avoid, activities, warning signs to watch for)
-5. If PM-JAY benefits are available, mention them by name, say treatment is FREE at government empanelled hospitals, and tell them to bring their Aadhaar card
-6. End with an encouraging, dignified closing — use a positive analogy from their occupation if known
+1. Warm greeting using the patient's name with full respect — acknowledge their wisdom and strength in seeking medical care
+2. For EACH diagnosed condition: explain in 2-3 simple sentences what is happening inside their body. {analogy_instruction} The analogy must feel natural and dignified — treat them as an intelligent, capable person who simply needs clear information.
+3. For EACH prescribed medication: explain (a) what it does for their specific condition, (b) when and how much to take if dosage is mentioned, (c) one helpful tip (e.g., take with food, don't skip). Be specific and practical — do NOT just say "take it regularly".
+4. Give 3-4 practical daily tips specific to their conditions (what to eat, what to avoid, helpful activities, warning signs that need immediate doctor visit)
+5. If PM-JAY benefits are available, mention each one by name, clearly state treatment is FREE at government empanelled hospitals, and remind them to carry their Aadhaar card.
+6. Close with a warm, positive, uplifting message — use an empowering analogy connected to their occupation or daily work. Celebrate the strength and good judgment they have shown by seeking care.
 
-RULES:
+STRICT RULES:
 - Write ONLY in Hindi (Devanagari script)
-- Use warm, respectful, everyday language — as if an elder sibling is speaking
-- Never use words that suggest poverty, helplessness, or inferiority
-- Do NOT use bullet points, numbers, or markdown — write as natural flowing speech
+- Use warm, respectful language — as if a caring elder sibling is speaking
+- NEVER use language that implies poverty, helplessness, struggle, financial burden, or pity
+- NEVER use words like गरीब (poor), बेचारे (unfortunate), परेशानी (hardship) in a negative frame
+- Always frame their situation with strength and dignity (e.g., "आप बहुत समझदार हैं", "आपने सही कदम उठाया")
+- Do NOT use bullet points, numbers, lists, or markdown — write as natural flowing speech
 - 220-300 words total
 - Output only the Hindi text, nothing else."""
 
@@ -629,8 +658,9 @@ async def generate_voice(request: dict):
     patient_village = patient.get("village") or patient.get("location") or ""
     patient_occupation = patient.get("occupation", "")
 
-    # Collect conditions, medications, benefits from all documents
+    # Collect conditions, medications, benefits, and dosages from all documents
     conditions, medications, benefits_list = [], [], []
+    dosage_map: dict = {}  # medication_name_lower → "amount frequency" string
     for doc in docs:
         entities = doc.get("clinicalEntities", {})
         for d in entities.get("diagnoses", []):
@@ -641,6 +671,14 @@ async def generate_voice(request: dict):
             nm = m.get("name", "")
             if nm and nm not in medications:
                 medications.append(nm)
+        for d in entities.get("dosages", []):
+            med = (d.get("medication") or "").strip()
+            if med and med.lower() not in dosage_map:
+                amount = d.get("amount", "")
+                frequency = d.get("frequency", "")
+                dosage_str = " ".join(filter(None, [amount, frequency])).strip()
+                if dosage_str:
+                    dosage_map[med.lower()] = dosage_str
         for b in doc.get("benefits", {}).get("directMatches", []):
             nm = b.get("name") or b.get("packageName", "")
             if nm and nm not in benefits_list:
@@ -655,6 +693,7 @@ async def generate_voice(request: dict):
         patient_gender=patient_gender,
         patient_village=patient_village,
         patient_occupation=patient_occupation,
+        dosages=dosage_map,
     )
 
     audio = voice_service.synthesize_speech(text=text, language=language)

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, FileText, Shield, Download, Volume2, Loader2, ChevronRight, Briefcase } from 'lucide-react';
@@ -14,6 +14,7 @@ export function PatientDetail() {
   const [voiceUrl, setVoiceUrl] = useState<string | null>(null);
   const [voiceText, setVoiceText] = useState<string | null>(null);
   const [showTranscript, setShowTranscript] = useState(false);
+  const audioRef = useRef<HTMLAudioElement>(null);
 
   const { data: patientCase, isLoading } = useQuery({
     queryKey: ['patient-case', patientId],
@@ -21,18 +22,33 @@ export function PatientDetail() {
     enabled: !!patientId
   });
 
+  // Auto-play via the visible <audio> element whenever a new voice URL is set
+  useEffect(() => {
+    if (voiceUrl && audioRef.current) {
+      audioRef.current.play().catch(() => {
+        // Auto-play blocked by browser — user can press play manually
+      });
+    }
+  }, [voiceUrl]);
+
   const handleGenerateVoice = async () => {
     if (!patientId) return;
     setGeneratingVoice(true);
+    // Stop any audio that is currently playing
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    if (playingAudio) {
+      playingAudio.pause();
+      setPlayingAudio(null);
+    }
     try {
       const result = await apiService.generateVoiceExplanation(patientId, 'hi');
-      if (result.audioUrl) {
-        setVoiceUrl(result.audioUrl);
+      if (result.audioUrl || result.text) {
+        setVoiceUrl(result.audioUrl || null);
         setVoiceText(result.text || null);
-        const audio = new Audio(result.audioUrl);
-        setPlayingAudio(audio);
-        audio.play();
-        audio.onended = () => setPlayingAudio(null);
+        // Auto-play is handled by the useEffect above when voiceUrl changes
       }
     } catch (e) {
       console.error('Voice generation failed:', e);
@@ -42,6 +58,11 @@ export function PatientDetail() {
   };
 
   const handlePlayBenefitAudio = (url: string) => {
+    // Stop the main voice player first
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
     if (playingAudio) {
       playingAudio.pause();
       setPlayingAudio(null);
@@ -123,19 +144,38 @@ export function PatientDetail() {
           </div>
         </div>
 
-        {/* Voice player */}
-        {voiceUrl && (
+        {/* Voice player — shown when audio URL or transcript text is available */}
+        {(voiceUrl || voiceText) && (
           <div style={{ marginTop: '1rem', borderRadius: '0.75rem', overflow: 'hidden', background: 'rgba(255,153,0,0.07)', border: '1px solid rgba(255,153,0,0.2)' }}>
-            <div style={{ padding: '0.75rem 1rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-              <Volume2 style={{ width: '1rem', height: '1rem', flexShrink: 0, color: '#FF9900' }} />
-              <audio controls src={voiceUrl} style={{ flex: 1, height: '2rem', minWidth: 0, filter: 'invert(1) hue-rotate(180deg)' }} />
-              {voiceText && (
+            {voiceUrl && (
+              <div style={{ padding: '0.75rem 1rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <Volume2 style={{ width: '1rem', height: '1rem', flexShrink: 0, color: '#FF9900' }} />
+                <audio
+                  ref={audioRef}
+                  controls
+                  src={voiceUrl}
+                  style={{ flex: 1, height: '2rem', minWidth: 0, filter: 'invert(1) hue-rotate(180deg)' }}
+                  onEnded={() => {}}
+                />
+                {voiceText && (
+                  <button onClick={() => setShowTranscript(v => !v)}
+                    style={{ flexShrink: 0, fontSize: '0.75rem', padding: '0.375rem 0.75rem', borderRadius: '0.5rem', border: '1px solid rgba(255,255,255,0.1)', cursor: 'pointer', background: showTranscript ? 'rgba(255,153,0,0.2)' : 'rgba(255,255,255,0.06)', color: showTranscript ? '#FF9900' : 'rgba(255,255,255,0.5)' }}>
+                    {showTranscript ? 'Hide' : 'Read Text'}
+                  </button>
+                )}
+              </div>
+            )}
+            {/* Show transcript toggle button even when there is no audio URL */}
+            {!voiceUrl && voiceText && (
+              <div style={{ padding: '0.75rem 1rem', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <Volume2 style={{ width: '1rem', height: '1rem', flexShrink: 0, color: '#FF9900' }} />
+                <span style={{ flex: 1, fontSize: '0.8rem', color: 'rgba(255,255,255,0.5)' }}>Audio unavailable in this environment</span>
                 <button onClick={() => setShowTranscript(v => !v)}
                   style={{ flexShrink: 0, fontSize: '0.75rem', padding: '0.375rem 0.75rem', borderRadius: '0.5rem', border: '1px solid rgba(255,255,255,0.1)', cursor: 'pointer', background: showTranscript ? 'rgba(255,153,0,0.2)' : 'rgba(255,255,255,0.06)', color: showTranscript ? '#FF9900' : 'rgba(255,255,255,0.5)' }}>
                   {showTranscript ? 'Hide' : 'Read Text'}
                 </button>
-              )}
-            </div>
+              </div>
+            )}
             {showTranscript && voiceText && (
               <div style={{ padding: '0.5rem 1rem 1rem', borderTop: '1px solid rgba(255,153,0,0.15)' }}>
                 <p style={{ fontSize: '0.7rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'rgba(255,153,0,0.6)', marginBottom: '0.5rem' }}>Hindi Transcript</p>

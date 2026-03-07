@@ -64,7 +64,9 @@ const mockPatients = [
     age: 45,
     gender: 'male',
     phone: '+91-9876543210',
-    village: 'Madhpur, Rajasthan'
+    village: 'Madhpur, Rajasthan',
+    occupation: 'farmer',
+    conditions: ['Type 2 Diabetes', 'Hypertension']
   },
   {
     id: 'patient-002',
@@ -73,7 +75,9 @@ const mockPatients = [
     age: 38,
     gender: 'female',
     phone: '+91-9123456789',
-    village: 'Gwalior, Madhya Pradesh'
+    village: 'Gwalior, Madhya Pradesh',
+    occupation: 'homemaker',
+    conditions: ['Anaemia', 'Vitamin D Deficiency']
   },
   {
     id: 'patient-003',
@@ -82,7 +86,9 @@ const mockPatients = [
     age: 52,
     gender: 'male',
     phone: '+91-8765432100',
-    village: 'Ahmedabad, Gujarat'
+    village: 'Ahmedabad, Gujarat',
+    occupation: 'construction_worker',
+    conditions: ['Chronic Back Pain', 'Hypertension']
   }
 ];
 
@@ -426,13 +432,34 @@ app.post('/voice/generate', (req, res) => {
     });
   }
 
-  // Simulate voice generation
+  // Look up patient and case data to personalise the mock response
+  const caseData = mockCases.find(c => c.patientId === patientId);
+  const patient = caseData?.patient || mockPatients.find(p => p.id === patientId || p.abhaId === patientId);
+
+  const patientName = patient?.name || patientId;
+  const occupation = patient?.occupation || '';
+  const conditions = (patient?.conditions || []).join(', ') || 'आपकी स्वास्थ्य समस्या';
+
+  // Occupation-specific analogy for the closing line
+  const occupationAnalogies = {
+    'farmer': `जैसे आप अपनी फसल की देखभाल से अच्छी पैदावार लेते हैं, वैसे ही अपने शरीर की देखभाल से आप और भी ताकतवर बनेंगे।`,
+    'construction_worker': `जैसे एक मज़बूत इमारत की नींव मज़बूत होती है, वैसे ही आपकी अच्छी सेहत आपके हर काम की नींव है।`,
+    'homemaker': `जैसे आप घर को साफ और व्यवस्थित रखते हैं, वैसे ही शरीर की नियमित देखभाल से आप हमेशा स्वस्थ रहेंगे।`,
+    'driver': `जैसे गाड़ी की नियमित सर्विसिंग से वो लंबे समय तक चलती है, वैसे ही दवाई और देखभाल से आप भी तंदुरुस्त रहेंगे।`,
+    'shopkeeper': `जैसे दुकान में सही हिसाब-किताब रखने से काम अच्छा चलता है, वैसे ही दवाई समय पर लेने से सेहत का हिसाब सही रहता है।`,
+    'teacher': `जैसे नियमित पढ़ाई से बच्चों का भविष्य बनता है, वैसे ही नियमित दवाई से आपका स्वास्थ्य सुधरेगा।`,
+  };
+  const closingAnalogy = occupationAnalogies[occupation] || 'आपने डॉक्टर के पास आकर बहुत समझदारी दिखाई है — यही आपकी असली ताकत है।';
+
+  const mockText = `नमस्ते ${patientName} जी। आपने डॉक्टर के पास जाकर बहुत अच्छा कदम उठाया है — यह आपकी सूझबूझ और अपने परिवार के प्रति आपके प्यार को दर्शाता है। आपकी जांच में ${conditions} की बात सामने आई है। यह सुनकर घबराइए नहीं — यह समस्याएं पूरी तरह से नियंत्रण में रखी जा सकती हैं। डॉक्टर ने आपके लिए जो दवाइयाँ लिखी हैं, वे बहुत ज़रूरी हैं। इन्हें रोज़ सही समय पर लें, खाना खाने के बाद। दवाई कभी बीच में बंद मत करें — इससे आपका शरीर जल्दी और अच्छे से ठीक होगा। खाने में नमक और मीठे की मात्रा कम रखें, ताज़ी सब्जियाँ और दालें खाएं, और रोज़ थोड़ा टहलें। अगर सिर दर्द, चक्कर, या सांस लेने में तकलीफ हो तो फौरन डॉक्टर के पास जाएं। अगर आपके पास आयुष्मान भारत कार्ड है, तो सरकारी अस्पताल में इलाज बिल्कुल मुफ्त है — बस अपना आधार कार्ड साथ लेकर जाएं। ${closingAnalogy} अपना ख्याल रखें और अपनी आशा दीदी से संपर्क में रहें।`;
+
   res.json({
     success: true,
-    audioUrl: `/audio/${patientId}-${language}-${Date.now()}.mp3`,
+    audioUrl: null, // No real Polly available in local mock mode
     language,
-    duration: 45,
-    message: `Voice explanation generated in ${language}`
+    duration: 60,
+    text: mockText,
+    message: `Voice explanation generated in ${language} (mock mode — audio unavailable)`
   });
 });
 
