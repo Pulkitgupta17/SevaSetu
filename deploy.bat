@@ -37,9 +37,9 @@ REM ── 2. Install and build CDK TypeScript ───────────
 echo [2/9] Building CDK TypeScript...
 echo     Installing dependencies (may take 1-2 minutes)...
 cd /d "%~dp0"
-npm install --no-audit --no-fund
+call npm install --no-audit --no-fund
 echo     Compiling TypeScript...
-npm run build
+call npm run build
 if errorlevel 1 (echo [ERROR] CDK TypeScript build failed — check errors above && exit /b 1)
 echo     CDK build OK
 echo.
@@ -102,10 +102,10 @@ REM ── 8. Build React frontend ───────────────
 echo [8/9] Building React frontend...
 cd /d "%~dp0dashboard"
 echo     Installing dependencies...
-npm install --silent
+call npm install --no-audit --no-fund
 echo     Building with API URL: !BACKEND_URL!
 set VITE_API_BASE_URL=!BACKEND_URL!
-npm run build
+call npm run build
 if errorlevel 1 (echo [ERROR] Frontend build failed && exit /b 1)
 echo     Frontend build complete
 cd /d "%~dp0"
